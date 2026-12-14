@@ -68,7 +68,7 @@ async function setup() {
             role IN (
               'admin',
               'compliance_officer',
-              'control_owner'
+              'control_owner',
               'external_auditor'
             )
           ),

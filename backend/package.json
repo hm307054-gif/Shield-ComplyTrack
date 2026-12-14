@@ -2,8 +2,10 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
+    "test": "node --test test/integration.test.js",
+    "setup": "node setup.js && node setup-controls.js && node setup-evidence.js && node setup-final.js",
     "dev": "node --watch server.js",
     "start": "node server.js"
   },

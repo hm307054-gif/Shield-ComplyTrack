@@ -123,19 +123,15 @@ function registerEvidence(app, pool, authenticate) {
   function isManager(user) {
     return managerRoles.includes(user.role);
   }
+
   function canReadAll(user) {
-  return (
-    isManager(user) ||
-    user.role === "external_auditor"
-  );
-}
-   function readerRole(req, res, next) {
-  if (req.user.role === "external_auditor") {
-    return next();
+    return isManager(user) || user.role === "external_auditor";
   }
 
-  return allowedRole(req, res, next);
-}
+  function readerRole(req, res, next) {
+    if (canReadAll(req.user)) return next();
+    return allowedRole(req, res, next);
+  }
 
   function allowedRole(req, res, next) {
     if (
@@ -263,7 +259,7 @@ function registerEvidence(app, pool, authenticate) {
 
           ORDER BY e.uploaded_at DESC, e.id DESC
         `, [
-          isManager(req.user),
+          canReadAll(req.user),
           req.user.id,
         ]);
 

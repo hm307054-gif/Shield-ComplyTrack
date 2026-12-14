@@ -37,7 +37,7 @@ async function handleLogout() {
       }
     }
 
-  } catch (error) {
+  } catch {
     message =
       "Signed out locally. Server-side logout could not be confirmed.";
 
