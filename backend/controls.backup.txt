@@ -1,0 +1,146 @@
+
+function registerControls(app, pool, authenticate) {
+
+  const managerRoles = [
+    "admin",
+    "compliance_officer",
+  ];
+
+  // Check whether the user can manage controls.
+  function canManage(req, res, next) {
+    if (!managerRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to manage controls.",
+      });
+    }
+
+    next();
+  }
+
+  // Get all frameworks.
+  app.get(
+    "/api/frameworks",
+    authenticate,
+    async (req, res, next) => {
+      try {
+        const result = await pool.query(`
+          SELECT id, name, description
+          FROM frameworks
+          ORDER BY name
+        `);
+
+        res.json({
+          success: true,
+          frameworks: result.rows,
+        });
+
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
+  // Get compliance controls.
+  app.get(
+    "/api/controls",
+    authenticate,
+    async (req, res, next) => {
+      try {
+        const manager = managerRoles.includes(
+          req.user.role
+        );
+
+        const result = await pool.query(`
+          SELECT
+            c.id,
+            c.name,
+            c.description,
+            c.status,
+            c.owner_id,
+            u.name AS owner,
+            c.updated_at,
+
+            ARRAY(
+              SELECT f.name
+              FROM control_frameworks cf
+              JOIN frameworks f
+                ON f.id = cf.framework_id
+              WHERE cf.control_id = c.id
+              ORDER BY f.name
+            ) AS frameworks
+
+          FROM controls c
+
+          LEFT JOIN users u
+            ON c.owner_id = u.id
+
+          WHERE $1::boolean = TRUE
+            OR c.owner_id = $2
+
+          ORDER BY c.id
+        `, [manager, req.user.id]);
+
+        res.json({
+          success: true,
+          controls: result.rows,
+        });
+
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
+  // Update the status of a control.
+  app.patch(
+    "/api/controls/:id",
+    authenticate,
+    canManage,
+    async (req, res, next) => {
+      const { id } = req.params;
+      const status = req.body?.status;
+
+      const allowedStatuses = [
+        "pending",
+        "in_review",
+        "implemented",
+      ];
+
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid control status.",
+        });
+      }
+
+      try {
+        const result = await pool.query(`
+          UPDATE controls
+          SET status = $1,
+              updated_at = NOW()
+          WHERE id = $2
+          RETURNING id, status, updated_at
+        `, [status, id]);
+
+        if (result.rows.length === 0) {
+          return res.status(404).json({
+            success: false,
+            message: "Control not found.",
+          });
+        }
+
+        res.json({
+          success: true,
+          message: "Control status updated.",
+          control: result.rows[0],
+        });
+
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+}
+
+module.exports = registerControls;

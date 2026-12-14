@@ -1,0 +1,329 @@
+
+import { useMemo, useState } from "react";
+import Controls from "./Controls.jsx";
+import Evidence from "./Evidence.jsx";
+const controls = [
+  {
+    id: "ISO-001",
+    name: "Information security policy",
+    framework: "ISO 27001",
+    owner: "Hamza Mustafa",
+    status: "Compliant",
+  },
+  {
+    id: "ISO-002",
+    name: "Access control management",
+    framework: "ISO 27001",
+    owner: "Ali Ahmed",
+    status: "In Review",
+  },
+  {
+    id: "GDPR-001",
+    name: "Personal data protection",
+    framework: "GDPR",
+    owner: "Sara Khan",
+    status: "Pending",
+  },
+  {
+    id: "SOC-001",
+    name: "Audit log monitoring",
+    framework: "SOC 2",
+    owner: "Hamza Mustafa",
+    status: "Compliant",
+  },
+  {
+    id: "GDPR-002",
+    name: "Data retention policy",
+    framework: "GDPR",
+    owner: "Ali Ahmed",
+    status: "Pending",
+  },
+];
+
+const frameworks = [
+  { name: "ISO 27001", description: "Information Security Management", progress: 72, color: "blue" },
+  { name: "GDPR", description: "Data Protection & Privacy", progress: 58, color: "purple" },
+  { name: "SOC 2", description: "Security & Trust Services", progress: 64, color: "green" },
+];
+
+const navigation = [
+  { name: "Overview", icon: "▦" },
+  { name: "Frameworks", icon: "▤" },
+  { name: "Controls", icon: "☷" },
+  { name: "Evidence", icon: "▣" },
+  { name: "Reports", icon: "▧" },
+];
+
+function Dashboard({ user,token, onLogout }) {
+  const roleName = {
+    admin: "Administrator",
+    compliance_officer: "Compliance officer",
+    control_owner: "Control owner",
+  }[user.role] || "User";
+
+  const initials =
+    user.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase() || "U";  
+  const [activePage, setActivePage] = useState("Overview");
+  const [search, setSearch] = useState("");
+
+  const filteredControls = useMemo(() => {
+    return controls.filter((control) =>
+      `${control.name} ${control.id} ${control.framework} ${control.owner}`
+        .toLowerCase()
+        .includes(search.toLowerCase())
+    );
+  }, [search]);
+
+  return (
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">S</div>
+          <div>
+            <h2>Shield</h2>
+            <span>COMPLYTRACK</span>
+          </div>
+        </div>
+
+        <div className="workspace-label">WORKSPACE</div>
+
+        <nav className="navigation">
+          {navigation.map((item) => (
+            <button
+              key={item.name}
+              className={`nav-link ${activePage === item.name ? "active" : ""}`}
+              onClick={() => setActivePage(item.name)}
+            >
+              <span className="nav-icon">{item.icon}</span>
+              {item.name}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="security-card">
+            <div className="security-symbol">✦</div>
+            <strong>Stay compliant</strong>
+            <p>Keep your organization's security requirements on track.</p>
+          </div>
+          <div className="profile">
+            <div className="avatar">HM</div>
+            <div>
+              <strong>{user.name}</strong>
+              <span>{roleName}</span>
+            </div>
+            <span className="profile-dots">•••</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace / <strong>{activePage}</strong></div>
+          <div className="topbar-right">
+            <span className="demo-label">DEMO WORKSPACE</span>
+
+            <div className="top-avatar" aria-label={user.name}>
+    {initials}
+  </div>
+
+  <button
+    className="auth-logout"
+    type="button"
+    onClick={onLogout}
+  >
+    Log out
+  </button>
+</div>
+        </header>
+
+        {activePage === "Overview" ? (
+          <div className="page-content">
+            <section className="welcome-section">
+              <div>
+                <div className="eyebrow">COMPLIANCE MANAGEMENT</div>
+                <h1>Compliance Overview</h1>
+                <p>Monitor your security compliance and organizational readiness.</p>
+              </div>
+              <button className="primary-button" onClick={() => setActivePage("Reports")}>
+                <span>＋</span> Generate Report
+              </button>
+            </section>
+
+            <section className="stats-grid">
+              <div className="stat-card">
+                <div className="stat-top">
+                  <span>Active Frameworks</span>
+                  <div className="stat-icon blue-icon">▤</div>
+                </div>
+                <h2>03</h2>
+                <span className="stat-note">ISO 27001, GDPR, SOC 2</span>
+              </div>
+
+              <div className="stat-card">
+                <div className="stat-top">
+                  <span>Total Controls</span>
+                  <div className="stat-icon purple-icon">☷</div>
+                </div>
+                <h2>42</h2>
+                <span className="stat-note">Across all frameworks</span>
+              </div>
+
+              <div className="stat-card">
+                <div className="stat-top">
+                  <span>Compliant Controls</span>
+                  <div className="stat-icon green-icon">✓</div>
+                </div>
+                <h2>28</h2>
+                <span className="stat-note">66.7% of total controls</span>
+              </div>
+
+              <div className="stat-card">
+                <div className="stat-top">
+                  <span>Pending Evidence</span>
+                  <div className="stat-icon orange-icon">◷</div>
+                </div>
+                <h2>08</h2>
+                <span className="stat-note">Require attention</span>
+              </div>
+            </section>
+
+            <section className="section-heading">
+              <div>
+                <h2>Compliance Frameworks</h2>
+                <p>Track readiness across your selected standards.</p>
+              </div>
+              <button className="text-button" onClick={() => setActivePage("Frameworks")}>
+                View all frameworks →
+              </button>
+            </section>
+
+            <section className="framework-grid">
+              {frameworks.map((framework) => (
+                <div className="framework-card" key={framework.name}>
+                  <div className="framework-card-top">
+                    <div className={`framework-symbol ${framework.color}`}>
+                      {framework.name === "ISO 27001" ? "I" : framework.name === "GDPR" ? "G" : "S"}
+                    </div>
+                    <span className="framework-menu">•••</span>
+                  </div>
+                  <h3>{framework.name}</h3>
+                  <p>{framework.description}</p>
+                  <div className="progress-info">
+                    <span>Readiness</span>
+                    <strong>{framework.progress}%</strong>
+                  </div>
+                  <div className="progress-track">
+                    <div
+                      className={`progress-fill ${framework.color}`}
+                      style={{ width: `${framework.progress}%` }}
+                    />
+                  </div>
+                  <span className="framework-footer">Sample demonstration data</span>
+                </div>
+              ))}
+            </section>
+
+            <section className="section-heading controls-heading">
+              <div>
+                <h2>Recent Controls</h2>
+                <p>Monitor the latest compliance control activities.</p>
+              </div>
+              <button className="text-button" onClick={() => setActivePage("Controls")}>
+                View all controls →
+              </button>
+            </section>
+
+            <section className="table-card">
+              <div className="table-toolbar">
+                <h3>Control register</h3>
+                <input
+                  className="search-input"
+                  type="search"
+                  placeholder="Search controls..."
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>CONTROL ID</th>
+                      <th>CONTROL NAME</th>
+                      <th>FRAMEWORK</th>
+                      <th>OWNER</th>
+                      <th>STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredControls.map((control) => (
+                      <tr key={control.id}>
+                        <td className="control-id">{control.id}</td>
+                        <td className="control-name">{control.name}</td>
+                        <td>{control.framework}</td>
+                        <td>{control.owner}</td>
+                        <td>
+                          <span className={`status ${control.status.toLowerCase().replace(" ", "-")}`}>
+                            <span className="status-dot" />
+                            {control.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {filteredControls.length === 0 && (
+                      <tr>
+                        <td colSpan="5" className="empty-state">No matching controls found.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="table-footer">
+                Showing {filteredControls.length} of {controls.length} sample controls
+              </div>
+            </section>
+
+            <div className="disclaimer">
+              Shield ComplyTrack · Demonstration interface · Sample data only
+            </div>
+          </div>
+          ) : activePage === "Controls" ? (
+            <Controls 
+            key="controls"
+            token={token}
+            user={user}
+            mode="controls" />
+          ) : activePage === "Frameworks" ? (
+              <Controls
+              key="frameworks"
+              token={token}
+              user={user}
+              mode="frameworks" />
+              ) : activePage === "Evidence" ? (
+              <Evidence token={token} user={user} />
+            ) : (
+          <div className="page-content module-placeholder">
+            <div className="eyebrow">SHIELD COMPLYTRACK</div>
+            <h1>{activePage}</h1>
+            <p>
+              This module is part of the project development plan.
+              We'll implement its working functionality next.
+            </p>
+            <button className="primary-button" onClick={() => setActivePage("Overview")}>
+              ← Back to Overview
+            </button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default Dashboard;

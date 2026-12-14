@@ -1,0 +1,357 @@
+
+import { useEffect, useState } from "react";
+
+const API_URL = "http://127.0.0.1:5000";
+
+const statusLabels = {
+  pending: "Pending",
+  in_review: "In Review",
+  implemented: "Implemented",
+};
+
+function Controls({ token, user }) {
+  const [controls, setControls] = useState([]);
+  const [search, setSearch] = useState("");
+  const [framework, setFramework] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const canManage = [
+    "admin",
+    "compliance_officer",
+  ].includes(user.role);
+
+  // Retrieve controls from the backend.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadControls() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await fetch(
+          `${API_URL}/api/controls`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.message || "Could not load controls."
+          );
+        }
+
+        if (!controller.signal.aborted) {
+          setControls(data.controls);
+        }
+
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          setError(error.message);
+        }
+
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadControls();
+
+    return () => controller.abort();
+
+  }, [token]);
+
+  // Save updated control status.
+  async function updateStatus(id, status) {
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_URL}/api/controls/${encodeURIComponent(id)}`,
+        {
+          method: "PATCH",
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({ status }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Update failed."
+        );
+      }
+
+      setControls((previous) =>
+        previous.map((control) =>
+          control.id === id
+            ? {
+                ...control,
+                status: data.control.status,
+              }
+            : control
+        )
+      );
+
+    } catch (error) {
+      setError(error.message);
+
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const implemented = controls.filter(
+    (control) => control.status === "implemented"
+  ).length;
+
+  const pending = controls.filter(
+    (control) => control.status === "pending"
+  ).length;
+
+  const filteredControls = controls.filter((control) => {
+    const matchesSearch =
+      `${control.id} ${control.name} ${control.description}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+
+    const matchesFramework =
+      framework === "All" ||
+      control.frameworks.includes(framework);
+
+    return matchesSearch && matchesFramework;
+  });
+
+  return (
+    <div className="page-content">
+      <section className="welcome-section">
+        <div>
+          <div className="eyebrow">
+            COMPLIANCE MANAGEMENT
+          </div>
+
+          <h1>Compliance Controls</h1>
+
+          <p>
+            Manage and track your security controls.
+          </p>
+        </div>
+      </section>
+
+      {error && (
+        <p className="controls-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {loading ? (
+        <p>Loading compliance controls...</p>
+      ) : (
+        <>
+          <section className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-top">
+                Total Controls
+              </div>
+              <h2>{controls.length}</h2>
+              <span className="stat-note">
+                Available controls
+              </span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                Implemented
+              </div>
+              <h2>{implemented}</h2>
+              <span className="stat-note">
+                Marked as implemented
+              </span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                Pending
+              </div>
+              <h2>{pending}</h2>
+              <span className="stat-note">
+                Require attention
+              </span>
+            </div>
+
+            <div className="stat-card">
+              <div className="stat-top">
+                Implementation Progress
+              </div>
+              <h2>
+                {controls.length
+                  ? Math.round(
+                      (implemented / controls.length) * 100
+                    )
+                  : 0}%
+              </h2>
+              <span className="stat-note">
+                Self-assessed progress
+              </span>
+            </div>
+          </section>
+
+          <section className="table-card">
+
+            <div className="table-toolbar">
+              <h3>Control Register</h3>
+
+              <div className="control-filters">
+                <select
+                  className="control-select"
+                  aria-label="Filter by framework"
+                  value={framework}
+                  onChange={(event) =>
+                    setFramework(event.target.value)
+                  }
+                >
+                  <option value="All">
+                    All Frameworks
+                  </option>
+                  <option value="ISO 27001">
+                    ISO 27001
+                  </option>
+                  <option value="GDPR">
+                    GDPR
+                  </option>
+                  <option value="SOC 2">
+                    SOC 2
+                  </option>
+                </select>
+
+                <input
+                  className="search-input"
+                  type="search"
+                  aria-label="Search controls"
+                  placeholder="Search controls..."
+                  value={search}
+                  onChange={(event) =>
+                    setSearch(event.target.value)
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>CONTROL ID</th>
+                    <th>CONTROL NAME</th>
+                    <th>FRAMEWORKS</th>
+                    <th>OWNER</th>
+                    <th>STATUS</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filteredControls.map((control) => (
+                    <tr key={control.id}>
+
+                      <td className="control-id">
+                        {control.id}
+                      </td>
+
+                      <td className="control-name">
+                        {control.name}
+                      </td>
+
+                      <td>
+                        {control.frameworks.map((item) => (
+                          <span
+                            key={item}
+                            className="framework-tag"
+                          >
+                            {item}
+                          </span>
+                        ))}
+                      </td>
+
+                      <td>
+                        {control.owner || "Unassigned"}
+                      </td>
+
+                      <td>
+                        {canManage ? (
+                          <select
+                            className="control-select"
+                            aria-label={`Status for ${control.name}`}
+                            value={control.status}
+                            disabled={saving}
+                            onChange={(event) =>
+                              updateStatus(
+                                control.id,
+                                event.target.value
+                              )
+                            }
+                          >
+                            <option value="pending">
+                              Pending
+                            </option>
+                            <option value="in_review">
+                              In Review
+                            </option>
+                            <option value="implemented">
+                              Implemented
+                            </option>
+                          </select>
+                        ) : (
+                          statusLabels[control.status]
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredControls.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan="5"
+                        className="empty-state"
+                      >
+                        No controls found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="table-footer">
+              Showing {filteredControls.length} of{" "}
+              {controls.length} controls
+            </div>
+          </section>
+
+          <div className="disclaimer">
+            Illustrative framework mappings.
+            Implementation status does not prove compliance.
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default Controls;
