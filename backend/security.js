@@ -124,7 +124,7 @@ function describeRequest(req, route) {
 
   if (
     method === "GET" &&
-    route === "/api/reports/readiness"
+    req.route?.path === "/api/reports/readiness.pdf"
   ) {
     const allowed = [
       "all",

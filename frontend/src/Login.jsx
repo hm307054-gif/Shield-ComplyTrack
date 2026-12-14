@@ -1,6 +1,5 @@
 import { useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 const roles = [
   "admin",
@@ -153,7 +152,7 @@ function Login({ onLogin, notice }) {
         );
       } else if (problem instanceof TypeError) {
         setError(
-          "Could not reach the server. Check that the backend is running and open this app at http://localhost:5173."
+          "Could not reach the server. Check the backend address and allowed frontend origin."
         );
       } else {
         setError(

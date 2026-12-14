@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 const roleLabels = {
   admin: "Administrator",
@@ -236,15 +235,14 @@ function Administration({
     }
   }
 
+  const query = search.trim().toLowerCase();
   const filteredRecords = records.filter((item) => {
     if (usersPage) {
       const text =
         `${item.id} ${item.name} ${item.email} ${roleLabels[item.role] || item.role}`;
 
       return (
-        text.toLowerCase().includes(
-          search.toLowerCase()
-        ) &&
+        text.toLowerCase().includes(query) &&
         (
           filter === "all" ||
           filter === item.role
@@ -252,17 +250,26 @@ function Administration({
       );
     }
 
-    const text =
-      `${item.action} ${item.actor_id ?? ""} ${item.actor_role ?? ""} ${item.target_type} ${item.target_id ?? ""} ${item.http_status}`;
-
     const successful =
       item.http_status >= 200 &&
       item.http_status < 300;
 
+    // Match both the raw event codes and the labels shown in the table.
+    const text = [
+      item.action.replaceAll("_", " "),
+      `Event #${item.id}`,
+      item.actor_id ? `User #${item.actor_id}` : "Unauthenticated / unknown",
+      roleLabels[item.actor_role] || item.actor_role,
+      item.target_type,
+      item.target_id,
+      item.http_status,
+      successful ? "Success" : "Not successful",
+      item.action,
+      item.actor_role,
+    ].join(" ");
+
     return (
-      text.toLowerCase().includes(
-        search.toLowerCase()
-      ) &&
+      text.toLowerCase().includes(query) &&
       (
         filter === "all" ||
         (filter === "success" && successful) ||
@@ -271,7 +278,7 @@ function Administration({
     );
   });
 
-  const successfulCount = records.filter(
+  const successfulCount = filteredRecords.filter(
     (item) =>
       usersPage
         ? item.is_active
@@ -377,11 +384,11 @@ function Administration({
         <div className="stat-card">
           <div className="stat-top">
             {usersPage
-              ? "Loaded Users"
+              ? "Users"
               : "Recent Events"}
           </div>
 
-          <h2>{records.length}</h2>
+          <h2>{filteredRecords.length}</h2>
 
           <span className="stat-note">
             Records in current view
@@ -412,7 +419,7 @@ function Administration({
           </div>
 
           <h2>
-            {records.length - successfulCount}
+            {filteredRecords.length - successfulCount}
           </h2>
 
           <span className="stat-note">
@@ -821,7 +828,7 @@ function Administration({
 
         <div className="table-footer">
           Showing {filteredRecords.length} of
-          {" "}{records.length} loaded records
+          {" "}{records.length} loaded {records.length === 1 ? "record" : "records"}
         </div>
 
       </section>

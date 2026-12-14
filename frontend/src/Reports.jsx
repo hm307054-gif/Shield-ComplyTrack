@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 function formatPercent(value) {
   return value === null
@@ -429,7 +428,7 @@ function Reports({ token, user }) {
               </h2>
 
               <span className="stat-note">
-                {summary.ready} ready controls
+                {summary.ready} ready {summary.ready === 1 ? "control" : "controls"}
               </span>
             </div>
 

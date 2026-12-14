@@ -25,7 +25,7 @@ test("fresh installation and compliance workflows", async (t) => {
   let started = false;
   t.after(() => {
     if (started) pg("pg_ctl", "-D", data, "-m", "fast", "-w", "stop");
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   });
 
   fs.writeFileSync(path.join(dir, "pw"), password, { mode: 0o600 });
@@ -87,6 +87,22 @@ test("fresh installation and compliance workflows", async (t) => {
       });
       const pdf = await request("reports/readiness.pdf", admin);
       assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+      await t.test("PDF downloads record the actor, framework and result in audit logs", async () => {
+        const filtered = await request("reports/readiness.pdf?framework=soc2", auditor);
+        assert.equal(filtered.subarray(0, 5).toString(), "%PDF-");
+        // The audit middleware writes asynchronously after the response finishes.
+        await t.waitFor(async () => {
+          const { logs } = await request("audit-logs", admin);
+          const downloads = logs.filter(log => log.action === "REPORT_DOWNLOAD");
+          assert.deepEqual(downloads.map(log => [
+            log.actor_role, log.target_type, log.target_id, log.http_status,
+          ]).sort(), [
+            ["admin", "framework", "all", 200],
+            ["external_auditor", "framework", "soc2", 200],
+          ]);
+          return true;
+        }, { timeout: 3000 });
+      });
       const form = new FormData();
       form.append("file", new Blob([pdf], { type: "application/pdf" }), "report.pdf");
       const route = "controls/CTRL-001";

@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 const statusLabels = {
   pending: "Pending",
@@ -107,11 +106,11 @@ function FrameworkCard({ framework }) {
 
       <span className="framework-footer">
         {summary.ready} of {summary.total}
-        {" "}controls ready
+        {summary.total === 1 ? " control ready" : " controls ready"}
       </span>
 
       <span className="readiness-framework-gap">
-        {summary.openGaps} controls with gaps
+        {summary.openGaps} {summary.openGaps === 1 ? "control" : "controls"} with gaps
       </span>
     </div>
   );
@@ -366,7 +365,7 @@ function Readiness({
           value={formatPercent(
             summary.implementationPercent
           )}
-          note={`${summary.implemented} controls implemented`}
+          note={`${summary.implemented} ${summary.implemented === 1 ? "control" : "controls"} implemented`}
           icon="✓"
           color="purple"
         />
@@ -376,7 +375,7 @@ function Readiness({
           value={formatPercent(
             summary.readinessPercent
           )}
-          note={`${summary.ready} controls fully ready`}
+          note={`${summary.ready} ${summary.ready === 1 ? "control" : "controls"} fully ready`}
           icon="◇"
           color="green"
         />
@@ -737,7 +736,7 @@ function Readiness({
 
         <div className="table-footer">
           Showing {displayedControls.length} of
-          {" "}{filteredControls.length} matching controls
+          {" "}{filteredControls.length} matching {filteredControls.length === 1 ? "control" : "controls"}
         </div>
 
       </section>

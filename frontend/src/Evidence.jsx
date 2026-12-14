@@ -1,7 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 const MAX_SIZE = 5 * 1024 * 1024;
 
@@ -70,9 +69,7 @@ function Evidence({ token, user }) {
     "admin",
     "compliance_officer",
   ].includes(user.role);
-  const canUpload =
-  canManage ||
-  user.role === "control_owner";
+  const canUpload = canManage || user.role === "control_owner";
 
   // Load controls and evidence from the backend.
   useEffect(() => {
@@ -359,8 +356,11 @@ function Evidence({ token, user }) {
           <h1>Evidence Management</h1>
 
           <p>
-            Upload, review and manage supporting
-            compliance evidence.
+            {canManage
+              ? "Upload, review and manage supporting compliance evidence."
+              : canUpload
+                ? "Submit and track files for your assigned controls."
+                : "View and download supporting compliance evidence."}
           </p>
         </div>
 
@@ -780,7 +780,7 @@ function Evidence({ token, user }) {
 
             <div className="table-footer">
               Showing {filteredEvidence.length} of
-              {" "}{evidence.length} evidence files
+              {" "}{evidence.length} evidence {evidence.length === 1 ? "file" : "files"}
             </div>
 
           </section>

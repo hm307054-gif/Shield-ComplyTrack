@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Dashboard from "./Dashboard.jsx";
 import Login from "./Login.jsx";
+import { API_URL } from "./api.js";
 import "./auth.css";
 
 function App() {
@@ -19,7 +20,7 @@ async function handleLogout() {
   try {
     if (session?.token) {
       const response = await fetch(
-        "http://127.0.0.1:5000/api/auth/logout",
+        `${API_URL}/api/auth/logout`,
 
         {
           method: "POST",

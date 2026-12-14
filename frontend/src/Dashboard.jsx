@@ -228,7 +228,7 @@ function Dashboard({
 
         ) : activePage === "Reports" ? (
 
-  <Reports token={token} />
+          <Reports token={token} user={user} />
 
 ) : activePage === "Users" &&
     user.role === "admin" ? (

@@ -1,7 +1,6 @@
 
 import { useEffect, useState } from "react";
-
-const API_URL = "http://127.0.0.1:5000";
+import { API_URL } from "./api.js";
 
 const statusLabels = {
   pending: "Pending",
@@ -297,7 +296,9 @@ function Controls({
           <p>
             {isFrameworkPage
               ? "Track implementation across security and privacy frameworks."
-              : "Manage control ownership, implementation and framework mappings."}
+              : canManage
+                ? "Manage control ownership, implementation and framework mappings."
+                : "View control ownership, implementation and framework mappings."}
           </p>
         </div>
       </section>
@@ -420,7 +421,7 @@ function Controls({
 
                     <span className="framework-footer">
                       {completed} of {mapped.length}
-                      {" "}controls implemented
+                      {mapped.length === 1 ? " control implemented" : " controls implemented"}
                     </span>
 
                     <span className="framework-action">
@@ -703,7 +704,7 @@ function Controls({
 
             <div className="table-footer">
               Showing {filteredControls.length} of
-              {" "}{scopedControls.length} controls
+              {" "}{scopedControls.length} {scopedControls.length === 1 ? "control" : "controls"}
             </div>
 
           </section>
