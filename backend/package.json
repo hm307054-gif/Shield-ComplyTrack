@@ -1,13 +1,13 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "server.js",
+  "description": "Compatibility commands for the Shield FastAPI service. Activate the Python virtual environment first.",
   "scripts": {
-    "test": "node --test test/integration.test.js",
-    "setup": "node setup.js && node setup-controls.js && node setup-evidence.js && node setup-final.js",
-    "dev": "node --watch server.js",
-    "start": "node server.js"
+    "setup": "python -m shield.bootstrap",
+    "start": "python -m shield",
+    "dev": "python -m uvicorn shield.main:app --reload --port 5000",
+    "test": "python -m pytest tests",
+    "test:legacy": "node --test test/integration.test.js"
   },
   "keywords": [],
   "author": "",
@@ -23,5 +23,6 @@
     "multer": "^2.5.0",
     "pdfkit": "^0.21.0",
     "pg": "^8.23.1"
-  }
+  },
+  "private": true
 }

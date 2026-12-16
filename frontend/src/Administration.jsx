@@ -4,9 +4,9 @@ import { API_URL } from "./api.js";
 
 const roleLabels = {
   admin: "Administrator",
-  compliance_officer: "Compliance Officer",
+  compliance_officer: "Compliance Manager",
   control_owner: "Control Owner",
-  external_auditor: "External Auditor",
+  external_auditor: "Auditor",
 };
 
 const emptyForm = {

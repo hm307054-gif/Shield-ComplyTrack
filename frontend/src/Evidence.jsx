@@ -47,12 +47,12 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function Evidence({ token, user }) {
+function Evidence({ token, user, initialControl = "" }) {
   const [controls, setControls] = useState([]);
   const [evidence, setEvidence] = useState([]);
 
-  const [controlId, setControlId] = useState("");
-  const [search, setSearch] = useState("");
+  const [controlId, setControlId] = useState(initialControl);
+  const [search, setSearch] = useState(initialControl);
   const [statusFilter, setStatusFilter] =
     useState("all");
 
@@ -65,10 +65,8 @@ function Evidence({ token, user }) {
 
   const fileInput = useRef(null);
 
-  const canManage = [
-    "admin",
-    "compliance_officer",
-  ].includes(user.role);
+  const canManage = user.role === "admin";
+  const canReview = user.role === "external_auditor";
   const canUpload = canManage || user.role === "control_owner";
 
   // Load controls and evidence from the backend.
@@ -357,7 +355,7 @@ function Evidence({ token, user }) {
 
           <p>
             {canManage
-              ? "Upload, review and manage supporting compliance evidence."
+              ? "Upload files and manage pending submissions."
               : canUpload
                 ? "Submit and track files for your assigned controls."
                 : "View and download supporting compliance evidence."}
@@ -389,8 +387,8 @@ function Evidence({ token, user }) {
       {!canManage && (
         <div className="control-notice">
           {user.role === "external_auditor"
-      ? "External auditor access: evidence is read-only. You may view and download supporting files."
-      : "You can submit and view evidence for your assigned controls only."}
+      ? "Download each file and check it against its control before approving or rejecting it."
+      : canUpload ? "You can submit and view evidence for your assigned controls only." : "Review progress here. Auditors record evidence decisions."}
           
         </div>
       )}
@@ -713,7 +711,7 @@ function Evidence({ token, user }) {
                               Download
                             </button>
 
-                            {canManage &&
+                            {canReview &&
                               item.status === "pending" && (
                                 <>
                                   <button
@@ -744,7 +742,7 @@ function Evidence({ token, user }) {
                                 </>
                               )}
 
-                            {canDelete && (
+                            {canDelete && item.status === "pending" && (
                               <button
                                 className="evidence-action delete"
                                 disabled={busy}

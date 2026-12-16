@@ -198,7 +198,7 @@ function Login({ onLogin, notice }) {
 
           <div className="auth-frameworks">
             <span>ISO 27001</span>
-            <span>GDPR</span>
+            <span>PCI DSS</span>
             <span>SOC 2</span>
           </div>
         </div>

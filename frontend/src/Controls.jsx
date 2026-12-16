@@ -1,3 +1,4 @@
+import Task from "./Task.jsx";
 
 import { useEffect, useState } from "react";
 import { API_URL } from "./api.js";
@@ -117,14 +118,14 @@ function Controls({
   token,
   user,
   mode = "controls",
+  framework: selectedFramework, setFramework: setSelectedFramework, openEvidence, onNavigate,
 }) {
   const [controls, setControls] = useState([]);
   const [frameworks, setFrameworks] = useState([]);
   const [owners, setOwners] = useState([]);
 
   const [search, setSearch] = useState("");
-  const [selectedFramework, setSelectedFramework] =
-    useState("all");
+
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -202,14 +203,14 @@ function Controls({
   }, [token, canManage, reload]);
 
   // Save status, owner, or mapping changes.
-  async function saveControl(id, changes) {
+  async function saveControl(id, changes, review = false) {
     setSaving(true);
     setSaveError("");
     setSuccess("");
 
     try {
       const data = await apiRequest(
-        `/api/controls/${encodeURIComponent(id)}`,
+        `/api/controls/${encodeURIComponent(id)}` + (review ? "/review" : ""),
         token,
         {
           method: "PATCH",
@@ -229,6 +230,7 @@ function Controls({
 
     } catch (error) {
       setSaveError(error.message);
+      return error.message;
 
     } finally {
       setSaving(false);
@@ -267,7 +269,7 @@ function Controls({
   // Search controls.
   const filteredControls = scopedControls.filter(
     (control) =>
-      `${control.id} ${control.name} ${control.description || ""} ${control.owner || ""}`
+      `${control.id} ${control.name} ${control.description || ""} ${control.owner || ""} ${control.task_note}`
         .toLowerCase()
         .includes(search.toLowerCase())
   );
@@ -279,7 +281,7 @@ function Controls({
     )?.name;
 
   return (
-    <div className="page-content">
+    <div className="page-content checklist">
 
       <section className="welcome-section">
         <div>
@@ -290,24 +292,25 @@ function Controls({
           <h1>
             {isFrameworkPage
               ? "Compliance Frameworks"
-              : "Compliance Controls"}
+              : user.role === "control_owner" ? "My Tasks" : "Compliance Controls"}
           </h1>
 
           <p>
             {isFrameworkPage
               ? "Track implementation across security and privacy frameworks."
               : canManage
-                ? "Manage control ownership, implementation and framework mappings."
-                : "View control ownership, implementation and framework mappings."}
+                ? "Assign work, set deadlines and manage framework mappings."
+                : "Track deadlines, implementation and supporting evidence."}
           </p>
         </div>
+        {canManage && <button className="primary-button" onClick={() => onNavigate("Gap Analysis")}>Assess gaps</button>}
       </section>
 
       {!canManage && (
         <div className="control-notice">
           {user.role === "external_auditor"
-           ? "External auditor access: you can review all controls, but cannot modify them."
-           : "You are viewing your assigned controls. Contact a compliance officer to request changes."}
+           ? "Check the evidence before recording a decision on each control."
+           : "Update your tasks and submit evidence here. Deadline reminders appear for open tasks starting three days before the due date."}
           
         </div>
       )}
@@ -490,7 +493,7 @@ function Controls({
               <h3>
                 {selectedFrameworkName
                   ? `${selectedFrameworkName} Checklist`
-                  : "All Controls"}
+                  : user.role === "control_owner" ? "Assigned controls" : "All Controls"}
               </h3>
 
               <div className="control-filters">
@@ -541,7 +544,7 @@ function Controls({
                     <th>CONTROL ID</th>
                     <th>CONTROL NAME</th>
                     <th>FRAMEWORKS</th>
-                    <th>CONTROL OWNER</th>
+                    <th>OWNER &amp; TASK</th>
                     <th>STATUS</th>
                   </tr>
                 </thead>
@@ -594,59 +597,12 @@ function Controls({
                       </td>
 
                       <td>
-                        {canManage ? (
-                          <select
-                            className="control-select"
-                            aria-label={
-                              `Owner for ${control.name}`
-                            }
-                            value={control.owner_id ?? ""}
-                            disabled={saving}
-                            onChange={(event) =>
-                              saveControl(control.id, {
-                                owner_id:
-                                  event.target.value === ""
-                                    ? null
-                                    : Number(
-                                        event.target.value
-                                      ),
-                              })
-                            }
-                          >
-                            <option value="">
-                              Unassigned
-                            </option>
-
-                            {control.owner_id !== null &&
-                              !owners.some(
-                                (owner) =>
-                                  owner.id === control.owner_id
-                              ) && (
-                                <option
-                                  value={control.owner_id}
-                                  disabled
-                                >
-                                  {control.owner || "Owner"}
-                                  {" "}(unavailable)
-                                </option>
-                              )}
-
-                            {owners.map((owner) => (
-                              <option
-                                key={owner.id}
-                                value={owner.id}
-                              >
-                                {owner.name} (#{owner.id})
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          control.owner || "Unassigned"
-                        )}
+                        <strong>{control.owner || "Unassigned"}{control.owner && !control.owner_valid ? " (inactive)" : ""}</strong>
+                        <Task control={control} user={user} owners={owners} disabled={saving}
+                          openEvidence={openEvidence} onSave={(changes, review) => saveControl(control.id, changes, review)} />
                       </td>
-
                       <td>
-                        {canManage ? (
+                        {["admin", "control_owner"].includes(user.role) ? (
                           <select
                             className="control-select"
                             aria-label={

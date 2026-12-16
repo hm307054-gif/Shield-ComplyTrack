@@ -1,3 +1,4 @@
+import Assessment from "./Assessment.jsx";
 
 import { useEffect, useState } from "react";
 import { API_URL } from "./api.js";
@@ -119,7 +120,7 @@ function FrameworkCard({ framework }) {
 function Readiness({
   token,
   mode = "overview",
-  onNavigate,
+  onNavigate, user, framework: frameworkFilter = "all", setFramework,
 }) {
   const [data, setData] = useState(null);
 
@@ -128,8 +129,7 @@ function Readiness({
   const [reload, setReload] = useState(0);
 
   const [search, setSearch] = useState("");
-  const [frameworkFilter, setFrameworkFilter] =
-    useState("all");
+
 
   const [gapFilter, setGapFilter] =
     useState("open");
@@ -265,6 +265,8 @@ function Readiness({
         case "open":
           return !control.ready;
 
+        case "awaiting_acceptance":
+          return control.gaps.includes("Control review pending");
         case "ready":
           return control.ready;
 
@@ -349,6 +351,9 @@ function Readiness({
         </div>
       )}
 
+      {isGapPage && <Assessment token={token} user={user} frameworks={data.frameworks}
+        framework={frameworkFilter} onSelect={setFramework} summary={summary}
+        onNavigate={onNavigate} refresh={refreshData} />}
       {/* Main dashboard statistics */}
       <section className="stats-grid">
 
@@ -527,29 +532,7 @@ function Readiness({
           {isGapPage && (
             <div className="control-filters">
 
-              <select
-                className="control-select"
-                aria-label="Filter framework"
-                value={frameworkFilter}
-                onChange={(event) =>
-                  setFrameworkFilter(
-                    event.target.value
-                  )
-                }
-              >
-                <option value="all">
-                  All Frameworks
-                </option>
 
-                {data.frameworks.map((framework) => (
-                  <option
-                    key={framework.id}
-                    value={framework.id}
-                  >
-                    {framework.name}
-                  </option>
-                ))}
-              </select>
 
               <select
                 className="control-select"
@@ -567,6 +550,7 @@ function Readiness({
                   All Controls
                 </option>
 
+                <option value="awaiting_acceptance">Awaiting auditor acceptance</option>
                 <option value="ready">
                   Ready Controls
                 </option>
@@ -616,6 +600,7 @@ function Readiness({
                 <th>IMPLEMENTATION</th>
                 <th>OWNER</th>
                 <th>EVIDENCE</th>
+                <th>GAP SCORE</th>
                 <th>GAPS / READINESS</th>
               </tr>
             </thead>
@@ -692,6 +677,7 @@ function Readiness({
                     </div>
                   </td>
 
+                  <td><b>{control.gap_score}/100</b></td>
                   <td className="readiness-gap-cell">
 
                     {control.ready ? (
@@ -720,7 +706,7 @@ function Readiness({
               {displayedControls.length === 0 && (
                 <tr>
                   <td
-                    colSpan="5"
+                    colSpan="6"
                     className="empty-state"
                   >
                     No controls match this view.
@@ -751,7 +737,7 @@ function Readiness({
 
         <p>
           Readiness requires implementation,
-          approved evidence and an active owner.
+          approved evidence, an active owner and auditor acceptance.
           This is a demonstration assessment,
           not proof of regulatory compliance.
         </p>

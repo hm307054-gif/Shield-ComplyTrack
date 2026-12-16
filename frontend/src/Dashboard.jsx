@@ -1,6 +1,8 @@
 
 import { useState } from "react";
 
+import Policies from "./Policies.jsx";
+import "./workflow.css";
 import Controls from "./Controls.jsx";
 import Evidence from "./Evidence.jsx";
 import Readiness from "./Readiness.jsx";
@@ -13,6 +15,7 @@ const navigation = [
   { name: "Evidence", icon: "▣" },
   { name: "Gap Analysis", icon: "◉" },
   { name: "Reports", icon: "▧" },
+  { name: "Policy Templates", icon: "▥" },
 
   {
     name: "Users",
@@ -33,13 +36,21 @@ function Dashboard({
   onLogout,
 }) {
   const [activePage, setActivePage] =
-    useState("Overview");
+    useState(user.role === "control_owner" ? "Controls" : "Overview");
+  const [framework, setFramework] = useState("all");
+  const [focusId, setFocusId] = useState("");
+  const scope = { framework, setFramework };
+  function openEvidence(id) {
+    setFocusId(id);
+    setActivePage("Evidence");
+  }
 
+  const pageLabel = name => name === "Controls" && user.role === "control_owner" ? "My Tasks" : name;
   const roleName = {
     admin: "Administrator",
-    compliance_officer: "Compliance Officer",
+    compliance_officer: "Compliance Manager",
     control_owner: "Control Owner",
-    external_auditor: "External Auditor",
+    external_auditor: "Auditor",
   }[user.role] || "User";
 
   const initials =
@@ -76,17 +87,14 @@ function Dashboard({
 
           
           {navigation
-           .filter(
-                (item) =>
-             !item.adminOnly ||
-               user.role === "admin"
-             )
-            . map((item) => (  
+            .filter(item => (!item.adminOnly || user.role === "admin") &&
+              !(item.name === "Reports" && user.role === "control_owner"))
+            .map((item) => (
             <button
               key={item.name}
               type="button"
-              title={item.name}
-              aria-label={item.name}
+              title={pageLabel(item.name)}
+              aria-label={pageLabel(item.name)}
               aria-current={
                 activePage === item.name
                   ? "page"
@@ -99,9 +107,7 @@ function Dashboard({
                     : ""
                 }`
               }
-              onClick={() =>
-                setActivePage(item.name)
-              }
+              onClick={() => { setFocusId(""); setActivePage(item.name); }}
             >
               <span
                 className="nav-icon"
@@ -110,7 +116,7 @@ function Dashboard({
                 {item.icon}
               </span>
 
-              {item.name}
+              <span className="nav-text">{pageLabel(item.name)}</span>
             </button>
           ))}
 
@@ -154,7 +160,7 @@ function Dashboard({
         <header className="topbar">
 
           <div className="breadcrumb">
-            Workspace / <strong>{activePage}</strong>
+            Workspace / <strong>{pageLabel(activePage)}</strong>
           </div>
 
           <div className="topbar-right">
@@ -195,6 +201,7 @@ function Dashboard({
         ) : activePage === "Frameworks" ? (
 
           <Controls
+            {...scope} openEvidence={openEvidence} onNavigate={setActivePage}
             key="frameworks"
             token={token}
             user={user}
@@ -204,6 +211,7 @@ function Dashboard({
         ) : activePage === "Controls" ? (
 
           <Controls
+            {...scope} openEvidence={openEvidence} onNavigate={setActivePage}
             key="controls"
             token={token}
             user={user}
@@ -213,6 +221,7 @@ function Dashboard({
         ) : activePage === "Evidence" ? (
 
           <Evidence
+            initialControl={focusId}
             token={token}
             user={user}
           />
@@ -220,7 +229,7 @@ function Dashboard({
         ) : activePage === "Gap Analysis" ? (
 
           <Readiness
-            key="gaps"
+            key="gaps" {...scope} user={user}
             token={token}
             mode="gaps"
             onNavigate={setActivePage}
@@ -228,7 +237,9 @@ function Dashboard({
 
         ) : activePage === "Reports" ? (
 
-          <Reports token={token} user={user} />
+          <Reports token={token} user={user} {...scope} />
+        ) : activePage === "Policy Templates" ? (
+          <Policies />
 
 ) : activePage === "Users" &&
     user.role === "admin" ? (
