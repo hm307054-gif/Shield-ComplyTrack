@@ -1,5 +1,6 @@
 """Optional browser test against a production React build, loopback API and isolated services."""
 
+import multiprocessing
 import os
 import subprocess
 import threading
@@ -12,7 +13,7 @@ from urllib.parse import urlparse
 
 import pytest
 import uvicorn
-from conftest import free_port
+from conftest import free_port, seeded_workspace
 from playwright.sync_api import expect, sync_playwright
 from pypdf import PdfReader
 
@@ -21,13 +22,98 @@ pytestmark = pytest.mark.skipif(
     reason="Set SHIELD_BROWSER_TEST=1 to run Chromium.",
 )
 ROOT = Path(__file__).resolve().parents[2]
+REAL_SERVICES = os.getenv("SHIELD_REAL_SERVICES") == "1"
 
 
-def test_four_role_workflow_in_browser(workspace, tmp_path):
+def celery_process(role, directory):
+    # Spawn so neither child inherits Celery's singleton state from other tests.
+    from shield.reminders import app
+
+    if role == "beat":
+        app.Beat(schedule=str(directory / "beat.db"), loglevel="WARNING").run()
+    else:
+        app.worker_main(
+            [
+                "worker",
+                "--pool=solo",
+                "--concurrency=1",
+                "--without-mingle",
+                "--without-gossip",
+                "--loglevel=WARNING",
+            ]
+        )
+
+
+@pytest.fixture
+def browser_workspace(request, database, monkeypatch, tmp_path):
+    if not REAL_SERVICES:
+        yield request.getfixturevalue("workspace")
+        return
+
+    from shield.local_services import services
+
+    with services(tmp_path / "services", free_port(), free_port()) as (settings, _):
+        for key, value in settings.items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setenv("SHIELD_REMINDER_INTERVAL_SECONDS", "2")
+        with seeded_workspace(database) as data:
+            children = []
+            try:
+                for role in ("worker", "beat"):
+                    child = multiprocessing.get_context("spawn").Process(
+                        target=celery_process, args=(role, tmp_path)
+                    )
+                    child.start()
+                    children.append(child)
+                yield data
+                assert all(child.is_alive() for child in children)
+            finally:
+                for child in reversed(children):
+                    child.terminate()
+                    child.join(10)
+                    if child.is_alive():
+                        child.kill()
+                        child.join()
+
+
+def check_reminders(database):
+    if not REAL_SERVICES:
+        from shield.reminders import remind
+
+        assert remind.run() == 2
+        assert remind.run() == 0
+        return
+
+    # Only Beat may enqueue these reminders. Wait for a second scan as well.
+    from redis import Redis
+
+    deadline = time.monotonic() + 40
+    with Redis.from_url(os.environ["CELERY_BROKER_URL"]) as broker, database() as db:
+        db.autocommit = True
+        first_delivery = None
+        while time.monotonic() < deadline:
+            stats = broker.info("commandstats")
+            pushed = stats.get("cmdstat_lpush", {}).get("calls", 0)
+            rows = db.execute(
+                "SELECT control_id FROM deadline_reminders ORDER BY control_id"
+            ).fetchall()
+            if [r["control_id"] for r in rows] == ["CTRL-002", "CTRL-007"]:
+                if first_delivery is None:
+                    first_delivery = pushed
+                if pushed >= first_delivery + 2:
+                    events = db.execute(
+                        "SELECT count(*) AS n FROM audit_logs WHERE action='DEADLINE_REMINDER'"
+                    ).fetchone()
+                    assert events["n"] == 2
+                    return
+            time.sleep(0.25)
+    pytest.fail("No scheduled Redis delivery for both owner tasks")
+
+
+def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
     from shield.main import app
-    from shield.reminders import remind
 
-    _, _, password = workspace
+    _, _, password = browser_workspace
     origin = os.environ["CLIENT_ORIGIN"]
     api_port = free_port()
     directory = tmp_path / "dist"
@@ -131,8 +217,7 @@ def test_four_role_workflow_in_browser(workspace, tmp_path):
                     == "Policy draft for browser testing"
                 )
                 button("Log out").click()
-                assert remind.run() == 2
-                assert remind.run() == 0
+                check_reminders(database)
                 signin("owner")
                 expect(row()).to_contain_text("Deadline reminder")
                 status = page.get_by_label("Status for Cardholder Data Scope")
@@ -170,6 +255,8 @@ def test_four_role_workflow_in_browser(workspace, tmp_path):
                 expect(file_filter).to_have_value("all")
                 expect(search).to_have_value("CTRL-007")
                 expect(row()).to_contain_text("Pending Review")
+                if REAL_SERVICES:
+                    verify_private_object(database, proof)
                 expect(page.locator(".controls-success")).to_be_in_viewport()
                 search.fill("ctrl-002")
                 expect(page.locator("tbody")).not_to_contain_text(proof.name)
@@ -263,3 +350,26 @@ def test_four_role_workflow_in_browser(workspace, tmp_path):
         files.server_close()
         api.join(timeout=8)
         web.join(timeout=8)
+
+
+def verify_private_object(database, proof):
+    from urllib.error import HTTPError
+    from urllib.request import urlopen
+
+    from botocore.exceptions import ClientError
+    from shield.evidence import storage
+
+    with database() as db:
+        row = db.execute("SELECT object_key, file_data FROM evidence").fetchone()
+    assert row["file_data"] is None
+    key = row["object_key"]
+    assert key.startswith("evidence/")
+    client, bucket = storage()
+    with client.get_object(Bucket=bucket, Key=key)["Body"] as body:
+        assert body.read() == proof.read_bytes()
+    with pytest.raises(HTTPError) as anonymous:
+        urlopen(f"{client.meta.endpoint_url}/{bucket}/{key}", timeout=5).close()
+    assert anonymous.value.code == 403
+    with pytest.raises(ClientError) as denied:
+        client.list_objects_v2(Bucket=bucket)
+    assert denied.value.response["ResponseMetadata"]["HTTPStatusCode"] == 403

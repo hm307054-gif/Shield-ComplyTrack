@@ -10,11 +10,18 @@ from .db import connect
 app = Celery(
     "shield", broker=os.getenv("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
 )
+interval = int(os.getenv("SHIELD_REMINDER_INTERVAL_SECONDS", "0"))
+if interval < 0:
+    raise ValueError("SHIELD_REMINDER_INTERVAL_SECONDS must be non-negative.")
+
 app.conf.update(
     timezone="UTC",
     task_ignore_result=True,
     beat_schedule={
-        "upcoming-deadlines": {"task": "shield.remind", "schedule": crontab(minute=0)}
+        "upcoming-deadlines": {
+            "task": "shield.remind",
+            "schedule": interval or crontab(minute=0),
+        }
     },
 )
 

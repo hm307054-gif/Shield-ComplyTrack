@@ -62,8 +62,8 @@ The React frontend uses a Python FastAPI service, PostgreSQL, private MinIO or S
 ### 1. Prepare the services
 
 - Use a PostgreSQL database owned by the application user. For a new install, set up a database such as `shield_complytrack` and a dedicated login.
-- Start Redis on loopback for the Celery broker. The default URL is `redis://127.0.0.1:6379/0`.
-- Start local MinIO or use an existing private S3-compatible service. Create the private bucket `shield-evidence`. Give the application credentials permission to put, get and delete only objects under `evidence/` in that bucket. The local MinIO API usually listens on port 9000. The console is a separate endpoint. Keep credentials out of the frontend.
+- For the built-in local launcher, put the [MinIO Community server](https://github.com/minio/minio), [MinIO client](https://github.com/minio/mc) and Redis server executables on `PATH` as `minio`, `mc` and `redis-server`. Use a local development machine. The MinIO Community repository is archived. Keep this setup on loopback.
+- Alternatively, supply an existing private MinIO bucket and Redis broker. Grant the application permission to put, get and delete only objects under `evidence/` in the bucket. Skip the launcher when using existing services.
 
 From the repository root run the following commands.
 
@@ -74,7 +74,18 @@ npm.cmd ci --prefix frontend
 if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-Edit `backend/.env` with your PostgreSQL connection, private storage endpoint, bucket name, access key and secret key. Set `CLIENT_ORIGIN` to the exact address used to open the frontend, including scheme and port. No cloud enrollment is required for local MinIO. The runtime dependencies alone are in `backend/requirements.txt`.
+To start local MinIO and Redis, run the following in a dedicated terminal and leave it running.
+
+```powershell
+Set-Location backend
+..\.venv\Scripts\python.exe -m shield.local_services
+```
+
+The launcher binds to `127.0.0.1`, uses ports 9000 and 6379, disables the MinIO console, enables Redis authentication and append-only persistence, and provisions a private bucket with a restricted application key. Use `--minio-port` and `--redis-port` to change ports. Press Ctrl+C to stop both processes. Reuse the same state directory on subsequent starts to preserve evidence and credentials.
+
+Copy the six connection settings from `$HOME/.shield-local/connection.env` into `backend/.env`, replacing the corresponding example lines. The state directory contains private keys and evidence. Keep it outside the checkout and never share its contents. With external services, fill in the same settings manually.
+
+Edit `backend/.env` with your PostgreSQL connection. Set `CLIENT_ORIGIN` to the exact address used to open the frontend, including scheme and port. No cloud enrollment is required for local MinIO. The runtime dependencies alone are in `backend/requirements.txt`.
 
 ### 2. Initialize or upgrade the database
 
@@ -112,7 +123,7 @@ Open `http://localhost:5173`. Sign in and create a Compliance Manager, Control O
 
 ## Verification
 
-The tests start a disposable PostgreSQL cluster on loopback. They use Moto to simulate private S3 operations and run a Celery worker with an in-memory broker. No external credentials or running Redis service are needed for tests. The browser test builds the production React app and drives the four roles through a local FastAPI server. Set the Chrome channel as shown for installed Chrome, or install Playwright Chromium and omit that variable.
+The tests start a disposable PostgreSQL cluster on loopback. The default suite uses Moto and an in-memory broker. The browser test builds the production React app and drives the four roles through a local FastAPI server. Set the Chrome channel as shown for installed Chrome, or install Playwright Chromium and omit that variable.
 
 ```powershell
 npm.cmd run lint --prefix frontend
@@ -126,3 +137,20 @@ Set-Location backend
 ```
 
 To test only the API and migration, omit `SHIELD_BROWSER_TEST`. Run as a non-root user with the PostgreSQL server tools installed. The backend npm shortcuts run Python and require an activated environment. The earlier Express source and its separate `test:legacy` regression suite remain for reference.
+
+### Four-role test with real services
+
+With the three executables on `PATH`, run from the repository root.
+
+```powershell
+$env:PG_BIN = 'C:\Program Files\PostgreSQL\19\bin'
+$env:SHIELD_BROWSER_TEST = '1'
+$env:SHIELD_CHROME_CHANNEL = 'chrome'
+$env:SHIELD_REAL_SERVICES = '1'
+Set-Location backend
+..\.venv\Scripts\python.exe -m pytest tests/test_local_services.py tests/test_browser.py -v
+```
+
+This mode starts isolated MinIO and Redis processes on temporary ports plus a separate Celery Beat scheduler and worker. It uses generated credentials and its own PostgreSQL database. It checks that evidence survives a restart, verifies scheduled reminders, checks that the uploaded bytes are in MinIO, checks anonymous access is denied and verifies the auditor's download and PDF. The tests stop their processes on exit. Other API tests continue to use their isolated fixtures.
+
+The test sets `SHIELD_REMINDER_INTERVAL_SECONDS=2` in its child processes. Normal installations run hourly at minute zero. Shorter intervals are useful for a local demonstration. The delivery limit remains one reminder per owner, control and deadline per calendar day.

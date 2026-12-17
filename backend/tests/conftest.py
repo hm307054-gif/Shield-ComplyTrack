@@ -1,4 +1,4 @@
-"""Every run uses loopback PostgreSQL, an in-process S3 mock and an in-memory Celery broker."""
+"""Disposable loopback PostgreSQL and isolated storage and reminder fixtures."""
 
 import os
 import secrets
@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -108,9 +109,8 @@ def database(postgres, monkeypatch):
     return postgres
 
 
-@pytest.fixture
-def workspace(database):
-    from shield.evidence import storage
+@contextmanager
+def seeded_workspace(database):
     from shield.identity import hash_password
     from shield.main import app
 
@@ -131,9 +131,7 @@ def workspace(database):
                 "INSERT INTO users(name,email,password_hash,role) VALUES (%s,%s,%s,%s)",
                 (name, name.lower() + "@shield.test", encoded, role),
             )
-    with mock_aws(), TestClient(app) as client:
-        objects, bucket = storage()
-        objects.create_bucket(Bucket=bucket)
+    with TestClient(app) as client:
 
         def login(name):
             result = client.post(
@@ -144,3 +142,13 @@ def workspace(database):
             return {"Authorization": "Bearer " + result.json()["token"]}
 
         yield client, login, password
+
+
+@pytest.fixture
+def workspace(database):
+    from shield.evidence import storage
+
+    with mock_aws(), seeded_workspace(database) as data:
+        objects, bucket = storage()
+        objects.create_bucket(Bucket=bucket)
+        yield data
