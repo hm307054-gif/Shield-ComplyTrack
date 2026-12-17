@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_manager_owner_auditor_in_browser(workspace, tmp_path):
+def test_four_role_workflow_in_browser(workspace, tmp_path):
     from shield.main import app
     from shield.reminders import remind
 
@@ -91,8 +91,8 @@ def test_manager_owner_auditor_in_browser(workspace, tmp_path):
                 if os.getenv("SHIELD_SCREENSHOTS"):
                     page.screenshot(path=ROOT / "tmp" / (name + ".png"))
 
-            def row():
-                return page.get_by_role("row").filter(has_text="CTRL-007")
+            def row(control="CTRL-007"):
+                return page.get_by_role("row").filter(has_text=control)
 
             try:
                 signin("manager")
@@ -101,18 +101,25 @@ def test_manager_owner_auditor_in_browser(workspace, tmp_path):
                 button("Assess gaps").click()
                 button("Run gap assessment").click()
                 expect(page.locator(".history")).to_contain_text("100/100")
+                expect(
+                    page.get_by_text("Assessment #1 saved.", exact=True)
+                ).to_be_visible()
                 check_view("assessment")
                 button("Assign tasks").click()
                 expect(page.get_by_label("Filter by framework")).to_have_value("pcidss")
-                row().get_by_role("button", name="Assign task", exact=True).click()
                 modal = page.get_by_role("dialog")
-                modal.locator("select[name=owner_id]").select_option("3")
-                modal.get_by_label("Due date").fill(date.today().isoformat())
-                modal.get_by_label("Task instructions").fill(
-                    "Document the payment flow"
-                )
-                button("Save task").click()
-                expect(row()).to_contain_text("Document the payment flow")
+                for cid, note in [
+                    ("CTRL-002", "Review access permissions"),
+                    ("CTRL-007", "Document the payment flow"),
+                ]:
+                    row(cid).get_by_role(
+                        "button", name="Assign task", exact=True
+                    ).click()
+                    modal.locator("select[name=owner_id]").select_option("3")
+                    modal.get_by_label("Due date").fill(date.today().isoformat())
+                    modal.get_by_label("Task instructions").fill(note)
+                    button("Save task").click()
+                    expect(row(cid)).to_contain_text(note)
                 button("Policy Templates").click()
                 page.locator("summary", has_text="Cardholder data handling").click()
                 draft = page.get_by_label("Cardholder data handling draft")
@@ -124,32 +131,57 @@ def test_manager_owner_auditor_in_browser(workspace, tmp_path):
                     == "Policy draft for browser testing"
                 )
                 button("Log out").click()
-                assert remind.run() == 1
+                assert remind.run() == 2
+                assert remind.run() == 0
                 signin("owner")
                 expect(row()).to_contain_text("Deadline reminder")
-                page.get_by_label("Status for Cardholder Data Scope").select_option(
-                    "implemented"
-                )
+                status = page.get_by_label("Status for Cardholder Data Scope")
+                status.select_option("in_review")
                 expect(page.locator(".controls-success")).to_be_visible()
                 check_view("tasks")
                 page.set_viewport_size({"width": 390, "height": 844})
                 check_view("mobile")
                 page.locator(".task-card").first.scroll_into_view_if_needed()
                 check_view("mobile-task")
-                page.set_viewport_size({"width": 1440, "height": 1000})
-                row().get_by_text("Upload evidence", exact=False).click()
-                expect(page.locator(".evidence-upload-card select")).to_have_value(
-                    "CTRL-007"
-                )
+                page.set_viewport_size({"width": 1280, "height": 550})
+                row("CTRL-002").get_by_text("Upload evidence", exact=False).click()
+                control = page.locator("#evidence-control")
+                expect(control).to_have_value("CTRL-002")
+                expect(
+                    page.get_by_role("heading", name="Evidence Management")
+                ).to_be_in_viewport()
+                search = page.get_by_label("Search evidence")
+                expect(search).to_have_value("CTRL-002")
+                control.select_option("CTRL-007")
+                expect(search).to_have_value("CTRL-007")
+                search.fill("previous search")
+                file_filter = page.get_by_label("Filter evidence by status")
+                file_filter.select_option("approved")
                 from reportlab.pdfgen import canvas
 
-                proof = tmp_path / "flow.pdf"
+                # A filename mentioning another control must not leak into its task view.
+                proof = tmp_path / "CTRL-002-flow.pdf"
                 document = canvas.Canvas(str(proof))
                 document.drawString(80, 700, "Sample payment workflow")
                 document.save()
                 page.locator('input[type="file"]').set_input_files(proof)
                 button("Upload Evidence").click()
                 expect(page.locator("tbody")).to_contain_text("flow.pdf")
+                expect(file_filter).to_have_value("all")
+                expect(search).to_have_value("CTRL-007")
+                expect(row()).to_contain_text("Pending Review")
+                expect(page.locator(".controls-success")).to_be_in_viewport()
+                search.fill("ctrl-002")
+                expect(page.locator("tbody")).not_to_contain_text(proof.name)
+                search.fill("flow.pdf")
+                expect(row()).to_contain_text(proof.name)
+                page.set_viewport_size({"width": 1440, "height": 1000})
+                button("My Tasks").click()
+                expect(status).to_have_value("in_review")
+                expect(row()).to_contain_text("Upload evidence (1)")
+                status.select_option("implemented")
+                expect(page.locator(".controls-success")).to_be_visible()
+                expect(row()).to_contain_text("Deadline reminder")
                 button("Log out").click()
                 signin("auditor")
                 button("Evidence").click()
@@ -159,27 +191,63 @@ def test_manager_owner_auditor_in_browser(workspace, tmp_path):
                 button("Approve").click()
                 expect(page.locator("tbody")).to_contain_text("Approved")
                 button("Controls").click()
+                expect(row()).to_contain_text("Awaiting auditor acceptance")
+                expect(row()).not_to_contain_text("Deadline reminder")
+                expect(row("CTRL-002")).to_contain_text("Deadline reminder")
                 row().get_by_role("button", name="Review control", exact=True).click()
                 modal.locator("select[name=status]").select_option("accepted")
                 modal.get_by_label("Review note").fill("Verified sample flow")
                 button("Save review").click()
                 expect(row()).to_contain_text("Verified sample flow")
+                button("Gap Analysis").click()
+                page.locator(".assessment-tools select").select_option("pcidss")
+                page.get_by_label("Filter gap type").select_option("ready")
+                expect(row()).to_contain_text("0/100")
+                expect(row().locator(".readiness-ready")).to_contain_text("Ready")
+                expect(row().locator(".readiness-file-count strong")).to_have_text(
+                    "1 file"
+                )
                 button("Reports").click()
-                page.locator("#report-framework").select_option("pcidss")
+                expect(page.locator("#report-framework")).to_have_value("pcidss")
                 with page.expect_download() as pdf:
                     button("Download PDF Report").click()
                 content = " ".join(
                     p.extract_text() for p in PdfReader(pdf.value.path()).pages
                 )
                 assert "Verified sample flow" in content and "flow.pdf" in content
+                assert (
+                    "1 of 1 file approved" in content
+                    and "1 of 8 controls ready" in content
+                )
                 if os.getenv("SHIELD_SCREENSHOTS"):
                     pdf.value.save_as(ROOT / "tmp" / "pdfs" / "audit.pdf")
+                button("Log out").click()
+                signin("manager")
+                button("Gap Analysis").click()
+                page.locator(".assessment-tools select").select_option("pcidss")
+                button("Run gap assessment").click()
+                history = page.locator(".history")
+                expect(history.locator(".record")).to_have_count(2)
+                expect(history.locator(".record").first).to_contain_text("7 open gaps")
+                expect(history.locator(".record").last).to_contain_text("8 open gaps")
                 button("Log out").click()
                 signin("admin")
                 button("Users").click()
                 expect(page.locator("tbody")).to_contain_text("Compliance Manager")
                 button("Audit Logs").click()
-                expect(page.locator("tbody")).to_contain_text("REPORT DOWNLOAD")
+                for event in [
+                    "ASSESSMENT RUN",
+                    "CONTROL UPDATE",
+                    "DEADLINE REMINDER",
+                    "EVIDENCE UPLOAD",
+                    "EVIDENCE DOWNLOAD",
+                    "EVIDENCE REVIEW",
+                    "CONTROL REVIEW",
+                    "REPORT DOWNLOAD",
+                ]:
+                    expect(page.locator("tbody")).to_contain_text(event)
+                page.get_by_placeholder("Search audit events...").fill("Celery")
+                expect(row()).to_contain_text("System (Celery)")
                 assert not problems
             except Exception:
                 print("Browser failures", problems)

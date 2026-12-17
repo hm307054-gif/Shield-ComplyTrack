@@ -8,6 +8,12 @@
   line-height: 1.6;
 }
 .workflow-panel { margin-bottom: 20px; }
+/* Keep action feedback visible when working near the end of a long register. */
+.page-content > p:is(.controls-success, .controls-error) {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+}
 .workflow-panel p, .task-dialog p { color: #536882; margin-top: 8px; overflow-wrap: anywhere; }
 .workflow-panel summary { font-weight: 600; color: #2157af; cursor: pointer; }
 .assessment-tools, .form-actions, .task-links {

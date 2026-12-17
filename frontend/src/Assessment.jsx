@@ -15,22 +15,22 @@ function History({ token, framework, canAssess, refresh }) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(null);
+  const [savedId, setSavedId] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
     assessmentRequest(token, framework, { signal: controller.signal })
-      .then(result => setEntries(result.assessments))
+      .then(result => { if (!controller.signal.aborted) setEntries(result.assessments); })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [token, framework]);
+  }, [token, framework, savedId]);
 
   async function run() {
     setBusy(true);
     setError("");
     try {
       const { assessment } = await assessmentRequest(token, framework, { method: "POST" });
-      setSaved(assessment);
+      setSavedId(assessment.id);
       refresh();
     } catch (problem) {
       setError(problem.message);
@@ -43,7 +43,7 @@ function History({ token, framework, canAssess, refresh }) {
     {canAssess && <button className="primary-button" type="button" disabled={busy}
       onClick={run}>{busy ? "Saving…" : "Run gap assessment"}</button>}
     {error && <p role="alert" className="controls-error wide">{error}</p>}
-    {saved && <p role="status">Assessment #{saved.id} saved.</p>}
+    {savedId && !busy && !error && <p role="status">Assessment #{savedId} saved.</p>}
     {entries?.length === 0 && <p className="wide">No saved assessments yet. The scores below reflect current records.</p>}
     {entries?.length > 0 && <div className="wide history">
       <p role="status">Latest assessment <strong>#{entries[0].id}</strong> · {entries[0].manager} · {new Date(entries[0].created_at).toLocaleString()} · Gap score {entries[0].snapshot.summary.gapScore}/100</p>

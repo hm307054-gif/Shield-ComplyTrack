@@ -129,7 +129,8 @@ def render(data, files, actor, title, latest):
                 ),
                 line(
                     f"{c['status'].replace('_', ' ').title()}   |   {c['owner'] or 'Unassigned'}   |   Due {c['due_date'] or '-'}   |   "
-                    f"{c['approved_evidence']} of {c['total_evidence']} files approved"
+                    f"{c['approved_evidence']} of {c['total_evidence']} "
+                    f"{'file' if c['total_evidence'] == 1 else 'files'} approved"
                 ),
             ]
         )

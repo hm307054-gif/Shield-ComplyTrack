@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import Policies from "./Policies.jsx";
 import "./workflow.css";
@@ -39,6 +39,10 @@ function Dashboard({
     useState(user.role === "control_owner" ? "Controls" : "Overview");
   const [framework, setFramework] = useState("all");
   const [focusId, setFocusId] = useState("");
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [activePage]);
+
   const scope = { framework, setFramework };
   function openEvidence(id) {
     setFocusId(id);

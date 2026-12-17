@@ -9,6 +9,13 @@ const roleLabels = {
   external_auditor: "Auditor",
 };
 
+function auditActor(log) {
+  if (log.actor_id) return `User #${log.actor_id}`;
+  return log.action === "DEADLINE_REMINDER"
+    ? "System (Celery)"
+    : "Unauthenticated / unknown";
+}
+
 const emptyForm = {
   name: "",
   email: "",
@@ -258,7 +265,7 @@ function Administration({
     const text = [
       item.action.replaceAll("_", " "),
       `Event #${item.id}`,
-      item.actor_id ? `User #${item.actor_id}` : "Unauthenticated / unknown",
+      auditActor(item),
       roleLabels[item.actor_role] || item.actor_role,
       item.target_type,
       item.target_id,
@@ -762,9 +769,7 @@ function Administration({
                       </td>
 
                       <td>
-                        {log.actor_id
-                          ? `User #${log.actor_id}`
-                          : "Unauthenticated / unknown"}
+                        {auditActor(log)}
 
                         {log.actor_role && (
                           <span className="evidence-meta">

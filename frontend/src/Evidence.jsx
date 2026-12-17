@@ -209,6 +209,9 @@ function Evidence({ token, user, initialControl = "" }) {
         fileInput.current.value = "";
       }
 
+      // A previous search or status filter can hide the newly pending file.
+      setSearch(controlId);
+      setStatusFilter("all");
       return data.message;
     });
   }
@@ -328,12 +331,15 @@ function Evidence({ token, user, initialControl = "" }) {
     (item) => item.status === "rejected"
   ).length;
 
-  // Search and filter evidence.
+  // A full control ID scopes the list even if another control's filename mentions it.
+  const query = search.trim().toLowerCase();
+  const exactControl = controls.find(control => control.id.toLowerCase() === query);
   const filteredEvidence = evidence.filter((item) => {
-    const matchesSearch =
-      `${item.original_name} ${item.control_name} ${item.control_id} ${item.uploader || ""}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
+    const matchesSearch = exactControl
+      ? item.control_id === exactControl.id
+      : `${item.original_name} ${item.control_name} ${item.control_id} ${item.uploader || ""}`
+          .toLowerCase()
+          .includes(query);
 
     const matchesStatus =
       statusFilter === "all" ||
@@ -506,9 +512,11 @@ function Evidence({ token, user, initialControl = "" }) {
                   value={controlId}
                   disabled={busy}
                   required
-                  onChange={(event) =>
-                    setControlId(event.target.value)
-                  }
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setControlId(next);
+                    setSearch(next);
+                  }}
                 >
                   {controls.map((control) => (
                     <option

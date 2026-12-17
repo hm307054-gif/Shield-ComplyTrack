@@ -69,12 +69,14 @@ export default function Task({ control, owners, disabled, onSave, user, openEvid
   const due = control.due_date && new Date(control.due_date + "T00:00:00");
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const overdue = !control.ready && due && due < today;
+  const awaitingReview = control.gaps.includes("Control review pending");
+  const ownerActionNeeded = control.owner_valid && !control.ready && !awaitingReview;
+  const overdue = ownerActionNeeded && due && due < today;
   return <div className="task-card">
     {due && <b className={overdue ? "late" : ""}>{overdue ? "Overdue" : "Due"} · {due.toLocaleDateString(undefined, { day:"numeric", month:"short", year:"numeric" })}</b>}
     {control.task_note && <p>{control.task_note}</p>}
-    {control.last_reminder && !control.ready && <p className="reminder">Deadline reminder · {control.last_reminder}</p>}
-    {control.gaps.includes("Control review pending") && <p>Awaiting auditor acceptance</p>}
+    {control.last_reminder && ownerActionNeeded && <p className="reminder">Deadline reminder · {control.last_reminder}</p>}
+    {awaitingReview && <p>Awaiting auditor acceptance</p>}
     {control.review_status && <p className={control.review_status === "accepted" ? "accepted" : "late"}>
       <strong>{control.review_status === "accepted" ? "Accepted" : "Changes requested"} · {control.reviewer}</strong><br />{control.review_note}
     </p>}

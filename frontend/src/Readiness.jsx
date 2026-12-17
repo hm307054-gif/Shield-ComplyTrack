@@ -192,11 +192,15 @@ function Readiness({
 
   }, [token, reload]);
 
-  // Refresh the live statistics.
+  // Keep the assessment history mounted while its confirmation is visible.
+  function reloadStatistics() {
+    setReload((previous) => previous + 1);
+  }
+
   function refreshData() {
     setLoading(true);
     setError("");
-    setReload((previous) => previous + 1);
+    reloadStatistics();
   }
 
   if (loading) {
@@ -353,7 +357,7 @@ function Readiness({
 
       {isGapPage && <Assessment token={token} user={user} frameworks={data.frameworks}
         framework={frameworkFilter} onSelect={setFramework} summary={summary}
-        onNavigate={onNavigate} refresh={refreshData} />}
+        onNavigate={onNavigate} refresh={reloadStatistics} />}
       {/* Main dashboard statistics */}
       <section className="stats-grid">
 
@@ -660,7 +664,7 @@ function Readiness({
                   <td>
                     <div className="readiness-file-count">
                       <strong>
-                        {control.total_evidence} files
+                        {control.total_evidence} {control.total_evidence === 1 ? "file" : "files"}
                       </strong>
 
                       <span className="readiness-green">
