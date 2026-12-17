@@ -1,6 +1,21 @@
 # Shield ComplyTrack
 
-Shield ComplyTrack helps a team find gaps in security controls, assign work, collect evidence and document an audit review. The starter library contains 10 example controls mapped to ISO 27001, SOC 2, PCI DSS and the existing GDPR framework. A single control can apply to several frameworks. Replace or extend the mappings for your organization before relying on a report. These examples do not constitute certification.
+Shield ComplyTrack helps a team find gaps in security controls, assign work, collect evidence and document an audit review. The default library has **200 distinct controls** and **274 framework mappings**. A shared control has one owner, implementation status and evidence record across frameworks. The dashboard counts it once in overall totals.
+
+## Control library
+
+| Framework and reference | Checks | Scope | Search example |
+| --- | ---: | --- | --- |
+| [ISO/IEC 27001:2022](https://www.iso.org/standard/27001) | 93 | One check per Annex A reference across organizational, people, physical and technological controls | `A.8.34` |
+| [SOC 2 Trust Services Criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) | 61 | Common criteria plus availability, confidentiality, processing integrity and privacy | `CC3.3` |
+| [PCI DSS v4.0.1](https://www.pcisecuritystandards.org/document_library/) | 63 | Selected checks across the 12 requirements, grouped by two-part reference | `Req. 11.6` |
+| [EU GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng) | 57 | Selected articles and paragraphs on governance, processing, rights, security and transfers | `Art. 35` |
+
+These are original readiness exercises with suggested evidence. References help locate the underlying topic. The library does not reproduce the standards, evaluate every subrequirement or determine legal applicability. Review optional categories, conditional obligations and shared evidence with your assessor before interpreting scores. A ready control is an internal decision and does not establish certification.
+
+Use **Frameworks** to select a checklist. Search by ID, reference, owner, keywords or example evidence in **Controls** or **Gap Analysis**. The tables show up to 20 rows per page. Scores, saved assessments and PDF exports include the entire selected scope regardless of search and page. Use synthetic or redacted evidence and keep payment data, credentials and personal records out of demonstrations.
+
+Running the database bootstrap below applies [the library migration](backend/shield/library.sql) once. It adds 190 pending controls to an unmodified starter database and preserves existing assignments, mappings, reviews, evidence and snapshots. An existing custom control with a conflicting ID is preserved and the new row is skipped. Custom mappings have no reference unless they match a built-in mapping. The live score changes with the new scope. Run a new assessment to establish a baseline and check the control count before comparing historical results.
 
 ## Roles and use cases
 
@@ -151,6 +166,6 @@ Set-Location backend
 ..\.venv\Scripts\python.exe -m pytest tests/test_local_services.py tests/test_browser.py -v
 ```
 
-This mode starts isolated MinIO and Redis processes on temporary ports plus a separate Celery Beat scheduler and worker. It uses generated credentials and its own PostgreSQL database. It checks that evidence survives a restart, verifies scheduled reminders, checks that the uploaded bytes are in MinIO, checks anonymous access is denied and verifies the auditor's download and PDF. The tests stop their processes on exit. Other API tests continue to use their isolated fixtures.
+This mode runs the four-role browser workflow once for each framework, using a newly added control each time. It starts isolated MinIO and Redis processes on temporary ports plus a separate Celery Beat scheduler and worker. It uses generated credentials and its own PostgreSQL database. It checks that evidence survives a restart, verifies scheduled reminders, checks the bytes in MinIO, confirms anonymous access is denied and verifies the auditor's download and PDF. The tests stop their processes on exit. Other API tests continue to use their isolated fixtures.
 
 The test sets `SHIELD_REMINDER_INTERVAL_SECONDS=2` in its child processes. Normal installations run hourly at minute zero. Shorter intervals are useful for a local demonstration. The delivery limit remains one reminder per owner, control and deadline per calendar day.

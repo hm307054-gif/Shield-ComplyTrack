@@ -1,4 +1,6 @@
 import Assessment from "./Assessment.jsx";
+import ControlPager from "./ControlPager.jsx";
+import { controlPage, matchesControl } from "./controlLibrary.js";
 
 import { useEffect, useState } from "react";
 import { API_URL } from "./api.js";
@@ -129,6 +131,7 @@ function Readiness({
   const [reload, setReload] = useState(0);
 
   const [search, setSearch] = useState("");
+  const [pageNumber, setPageNumber] = useState(1);
 
 
   const [gapFilter, setGapFilter] =
@@ -254,12 +257,7 @@ function Readiness({
   // Filter by gap type and search text.
   const filteredControls = scopedControls.filter(
     (control) => {
-      const matchesSearch =
-        `${control.id} ${control.name} ${control.owner || ""}`
-          .toLowerCase()
-          .includes(search.toLowerCase());
-
-      if (!matchesSearch) return false;
+      if (!matchesControl(control, search)) return false;
 
       if (!isGapPage) {
         return !control.ready;
@@ -298,8 +296,9 @@ function Readiness({
     }
   );
 
+  const page = controlPage(filteredControls, pageNumber);
   const displayedControls = isGapPage
-    ? filteredControls
+    ? page.rows
     : filteredControls.slice(0, 5);
 
   return (
@@ -356,7 +355,11 @@ function Readiness({
       )}
 
       {isGapPage && <Assessment token={token} user={user} frameworks={data.frameworks}
-        framework={frameworkFilter} onSelect={setFramework} summary={summary}
+          framework={frameworkFilter} onSelect={id => {
+            setFramework(id);
+            setSearch("");
+            setPageNumber(1);
+          }} summary={summary}
         onNavigate={onNavigate} refresh={reloadStatistics} />}
       {/* Main dashboard statistics */}
       <section className="stats-grid">
@@ -542,9 +545,10 @@ function Readiness({
                 className="control-select"
                 aria-label="Filter gap type"
                 value={gapFilter}
-                onChange={(event) =>
-                  setGapFilter(event.target.value)
-                }
+                  onChange={event => {
+                    setGapFilter(event.target.value);
+                    setPageNumber(1);
+                  }}
               >
                 <option value="open">
                   Open Gaps
@@ -583,18 +587,20 @@ function Readiness({
               <input
                 type="search"
                 className="search-input"
-                placeholder="Search controls..."
+                  placeholder="ID, reference or keyword"
                 aria-label="Search controls"
                 value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
+                  onChange={event => {
+                    setSearch(event.target.value);
+                    setPageNumber(1);
+                  }}
               />
 
             </div>
           )}
         </div>
 
+        {isGapPage && <ControlPager page={page} onChange={setPageNumber} />}
         <div className="table-scroll">
 
           <table>
@@ -636,7 +642,7 @@ function Readiness({
                             key={framework.id}
                             className="framework-tag"
                           >
-                            {framework.name}
+                            {framework.name} {control.reference_codes[framework.id]}
                           </span>
                         ))}
                     </div>

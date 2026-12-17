@@ -76,7 +76,7 @@ def browser_workspace(request, database, monkeypatch, tmp_path):
                         child.join()
 
 
-def check_reminders(database):
+def check_reminders(database, target):
     if not REAL_SERVICES:
         from shield.reminders import remind
 
@@ -97,7 +97,7 @@ def check_reminders(database):
             rows = db.execute(
                 "SELECT control_id FROM deadline_reminders ORDER BY control_id"
             ).fetchall()
-            if [r["control_id"] for r in rows] == ["CTRL-002", "CTRL-007"]:
+            if [r["control_id"] for r in rows] == ["CTRL-002", target]:
                 if first_delivery is None:
                     first_delivery = pushed
                 if pushed >= first_delivery + 2:
@@ -110,7 +110,31 @@ def check_reminders(database):
     pytest.fail("No scheduled Redis delivery for both owner tasks")
 
 
-def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
+CATALOG_CASES = [
+    ("iso27001", "ISO 27001", "CTRL-094", "A.8.34", "Audit safeguards", 93),
+    ("soc2", "SOC 2", "CTRL-101", "CC3.3", "Fraud scenarios", 61),
+    ("pcidss", "PCI DSS", "CTRL-159", "Req. 11.6", "Payment page tamper alerts", 63),
+    ("gdpr", "GDPR", "CTRL-191", "Art. 35", "Privacy impact assessment", 57),
+]
+
+
+@pytest.mark.parametrize(
+    "fid,framework,target,reference,title,total",
+    CATALOG_CASES
+    if REAL_SERVICES
+    else [("pcidss", "PCI DSS", "CTRL-007", "Req. 12.5", "Cardholder Data Scope", 63)],
+)
+def test_four_role_workflow_in_browser(
+    browser_workspace,
+    database,
+    tmp_path,
+    fid,
+    framework,
+    target,
+    reference,
+    title,
+    total,
+):
     from shield.main import app
 
     _, _, password = browser_workspace
@@ -149,7 +173,7 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
             page = browser.new_page(
                 viewport={"width": 1440, "height": 1000}, accept_downloads=True
             )
-            page.set_default_timeout(9000)
+            page.set_default_timeout(20000)
             problems = []
             page.on("pageerror", lambda err: problems.append(str(err)))
             page.on(
@@ -177,13 +201,23 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 if os.getenv("SHIELD_SCREENSHOTS"):
                     page.screenshot(path=ROOT / "tmp" / (name + ".png"))
 
-            def row(control="CTRL-007"):
+            def row(control=target):
                 return page.get_by_role("row").filter(has_text=control)
 
             try:
                 signin("manager")
                 button("Frameworks").click()
-                page.locator(".live-framework-card", has_text="PCI DSS").click()
+                page.locator(".live-framework-card", has_text=framework).click()
+                expect(page.locator(".selected-framework")).to_contain_text(
+                    f"0 of {total} controls implemented"
+                )
+                pager = page.get_by_label("Control page", exact=True)
+                pager.select_option(str((total + 19) // 20))
+                expect(page.locator("tbody tr")).to_have_count(total % 20)
+                page.get_by_label("Search controls").fill(reference)
+                expect(row()).to_contain_text("Example evidence")
+                expect(row()).to_contain_text(reference)
+                check_view("library-" + fid)
                 button("Assess gaps").click()
                 button("Run gap assessment").click()
                 expect(page.locator(".history")).to_contain_text("100/100")
@@ -192,12 +226,13 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 ).to_be_visible()
                 check_view("assessment")
                 button("Assign tasks").click()
-                expect(page.get_by_label("Filter by framework")).to_have_value("pcidss")
+                expect(page.get_by_label("Filter by framework")).to_have_value(fid)
                 modal = page.get_by_role("dialog")
                 for cid, note in [
                     ("CTRL-002", "Review access permissions"),
-                    ("CTRL-007", "Document the payment flow"),
+                    (target, "Document the control test"),
                 ]:
+                    page.get_by_label("Search controls").fill(cid)
                     row(cid).get_by_role(
                         "button", name="Assign task", exact=True
                     ).click()
@@ -217,10 +252,10 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                     == "Policy draft for browser testing"
                 )
                 button("Log out").click()
-                check_reminders(database)
+                check_reminders(database, target)
                 signin("owner")
                 expect(row()).to_contain_text("Deadline reminder")
-                status = page.get_by_label("Status for Cardholder Data Scope")
+                status = page.get_by_label("Status for " + title)
                 status.select_option("in_review")
                 expect(page.locator(".controls-success")).to_be_visible()
                 check_view("tasks")
@@ -237,8 +272,8 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 ).to_be_in_viewport()
                 search = page.get_by_label("Search evidence")
                 expect(search).to_have_value("CTRL-002")
-                control.select_option("CTRL-007")
-                expect(search).to_have_value("CTRL-007")
+                control.select_option(target)
+                expect(search).to_have_value(target)
                 search.fill("previous search")
                 file_filter = page.get_by_label("Filter evidence by status")
                 file_filter.select_option("approved")
@@ -247,13 +282,13 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 # A filename mentioning another control must not leak into its task view.
                 proof = tmp_path / "CTRL-002-flow.pdf"
                 document = canvas.Canvas(str(proof))
-                document.drawString(80, 700, "Sample payment workflow")
+                document.drawString(80, 700, "Sample review for " + title)
                 document.save()
                 page.locator('input[type="file"]').set_input_files(proof)
                 button("Upload Evidence").click()
                 expect(page.locator("tbody")).to_contain_text("flow.pdf")
                 expect(file_filter).to_have_value("all")
-                expect(search).to_have_value("CTRL-007")
+                expect(search).to_have_value(target)
                 expect(row()).to_contain_text("Pending Review")
                 if REAL_SERVICES:
                     verify_private_object(database, proof)
@@ -278,16 +313,18 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 button("Approve").click()
                 expect(page.locator("tbody")).to_contain_text("Approved")
                 button("Controls").click()
+                expect(row("CTRL-002")).to_contain_text("Deadline reminder")
+                page.get_by_label("Search controls").fill(reference)
                 expect(row()).to_contain_text("Awaiting auditor acceptance")
                 expect(row()).not_to_contain_text("Deadline reminder")
-                expect(row("CTRL-002")).to_contain_text("Deadline reminder")
                 row().get_by_role("button", name="Review control", exact=True).click()
                 modal.locator("select[name=status]").select_option("accepted")
                 modal.get_by_label("Review note").fill("Verified sample flow")
                 button("Save review").click()
                 expect(row()).to_contain_text("Verified sample flow")
                 button("Gap Analysis").click()
-                page.locator(".assessment-tools select").select_option("pcidss")
+                page.locator(".assessment-tools select").select_option(fid)
+                page.get_by_label("Search controls").fill(reference)
                 page.get_by_label("Filter gap type").select_option("ready")
                 expect(row()).to_contain_text("0/100")
                 expect(row().locator(".readiness-ready")).to_contain_text("Ready")
@@ -295,7 +332,7 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                     "1 file"
                 )
                 button("Reports").click()
-                expect(page.locator("#report-framework")).to_have_value("pcidss")
+                expect(page.locator("#report-framework")).to_have_value(fid)
                 with page.expect_download() as pdf:
                     button("Download PDF Report").click()
                 content = " ".join(
@@ -304,19 +341,25 @@ def test_four_role_workflow_in_browser(browser_workspace, database, tmp_path):
                 assert "Verified sample flow" in content and "flow.pdf" in content
                 assert (
                     "1 of 1 file approved" in content
-                    and "1 of 8 controls ready" in content
+                    and f"1 of {total} controls ready" in content
+                    and f"{framework} {reference}" in content
+                    and target in content
                 )
                 if os.getenv("SHIELD_SCREENSHOTS"):
-                    pdf.value.save_as(ROOT / "tmp" / "pdfs" / "audit.pdf")
+                    pdf.value.save_as(ROOT / "tmp" / "pdfs" / f"audit-{fid}.pdf")
                 button("Log out").click()
                 signin("manager")
                 button("Gap Analysis").click()
-                page.locator(".assessment-tools select").select_option("pcidss")
+                page.locator(".assessment-tools select").select_option(fid)
                 button("Run gap assessment").click()
                 history = page.locator(".history")
                 expect(history.locator(".record")).to_have_count(2)
-                expect(history.locator(".record").first).to_contain_text("7 open gaps")
-                expect(history.locator(".record").last).to_contain_text("8 open gaps")
+                expect(history.locator(".record").first).to_contain_text(
+                    f"{total - 1} open gaps"
+                )
+                expect(history.locator(".record").last).to_contain_text(
+                    f"{total} open gaps"
+                )
                 button("Log out").click()
                 signin("admin")
                 button("Users").click()

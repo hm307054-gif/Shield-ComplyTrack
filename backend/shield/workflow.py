@@ -65,15 +65,19 @@ def control_list(db, user):
         """
       SELECT c.*,o.name AS owner, r.name AS reviewer,
         COALESCE(o.is_active AND o.role='control_owner',false) AS owner_valid,
-        m.framework_ids,m.frameworks,ev.*,
+        m.framework_ids,m.frameworks,m.reference_codes,ev.*,
         (SELECT max(sent_on) FROM deadline_reminders d
          WHERE d.control_id=c.id AND d.owner_id=c.owner_id AND d.due_date=c.due_date) AS last_reminder
       FROM controls c
       LEFT JOIN users o ON o.id=c.owner_id LEFT JOIN users r ON r.id=c.reviewer_id
       CROSS JOIN LATERAL (
          SELECT COALESCE(array_agg(f.id ORDER BY f.id),'{}') AS framework_ids,
-                COALESCE(array_agg(f.name ORDER BY f.id),'{}') AS frameworks
-         FROM frameworks f JOIN control_frameworks cf ON f.id=cf.framework_id WHERE cf.control_id=c.id
+                COALESCE(array_agg(f.name ORDER BY f.id),'{}') AS frameworks,
+                COALESCE(jsonb_object_agg(f.id,lr.reference)
+                  FILTER (WHERE lr.reference IS NOT NULL),'{}') AS reference_codes
+         FROM frameworks f JOIN control_frameworks cf ON f.id=cf.framework_id
+         LEFT JOIN library_references lr USING (control_id,framework_id)
+         WHERE cf.control_id=c.id
       ) m
       CROSS JOIN LATERAL (
         SELECT count(*) AS total_evidence,
@@ -282,7 +286,15 @@ def assess(framework: str, user: User, db: DB):
     snapshot = {
         "summary": data["summary"],
         "findings": [
-            {k: i[k] for k in ("id", "name", "gap_score", "gaps", "status", "owner")}
+            {
+                "id": i["id"],
+                "name": i["name"],
+                "reference": i["reference_codes"].get(framework),
+                "gap_score": i["gap_score"],
+                "gaps": i["gaps"],
+                "status": i["status"],
+                "owner": i["owner"],
+            }
             for i in data["controls"]
         ],
     }

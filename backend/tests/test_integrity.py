@@ -32,7 +32,7 @@ def test_upgrade_preserves_custom_mappings_and_old_blobs(database):
         assert not db.execute(
             "SELECT 1 FROM control_frameworks WHERE control_id='CTRL-001' AND framework_id='soc2'"
         ).fetchone()
-        assert db.execute("SELECT count(*) AS n FROM controls").fetchone()["n"] == 10
+        assert db.execute("SELECT count(*) AS n FROM controls").fetchone()["n"] == 200
     with TestClient(app) as client:
         token = client.post(
             "/api/auth/login",
@@ -121,7 +121,7 @@ def test_permissions_due_dates_and_invalidation(workspace):
         ).status_code
         == 404
     )
-    assert client.get("/api/readiness", headers=mgr).json()["summary"]["total"] == 10
+    assert client.get("/api/readiness", headers=mgr).json()["summary"]["total"] == 200
     assert client.post("/api/assessments/all", headers=mgr).status_code == 400
     assert (
         client.post(

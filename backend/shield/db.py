@@ -29,7 +29,7 @@ def migrate(db):
     existing = db.execute(
         "SELECT to_regclass('public.control_frameworks') AS mapping"
     ).fetchone()["mapping"]
-    for name in ("schema.sql", "starter.sql", "upgrade.sql"):
+    for name in ("schema.sql", "starter.sql", "upgrade.sql", "library.sql"):
         if db.execute(
             "SELECT 1 FROM shield_migrations WHERE name=%s", (name,)
         ).fetchone():

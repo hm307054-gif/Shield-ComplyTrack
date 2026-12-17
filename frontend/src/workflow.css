@@ -8,6 +8,22 @@
   line-height: 1.6;
 }
 .workflow-panel { margin-bottom: 20px; }
+.control-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid #e9edf4;
+  color: #47617e;
+  font-size: 12px;
+}
+.control-pager span { margin-right: auto; }
+.control-pager :is(button, select) { font-size: 12px; padding: 8px 10px; }
+.control-pager button:disabled { opacity: .55; cursor: default; }
+.checklist .control-description { font-size: 12px; color: #52647b; }
+.checklist .evidence-hint { color: #275ca8; }
 /* Keep action feedback visible when working near the end of a long register. */
 .page-content > p:is(.controls-success, .controls-error) {
   position: sticky;

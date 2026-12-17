@@ -6,7 +6,14 @@ from fastapi.responses import Response
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    KeepTogether,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from .identity import AUDITOR, DB, MANAGERS, User, require
 from .workflow import report_data
@@ -102,7 +109,8 @@ def render(data, files, actor, title, latest):
         story.append(
             line(
                 f"Last saved assessment #{latest['id']} on {latest['created_at']:%Y-%m-%d}: "
-                f"gap score {latest['score']}/100. The findings below reflect current records."
+                f"gap score {latest['score']}/100 across {latest['total']} controls. "
+                "The findings below reflect current records."
             )
         )
     table(
@@ -122,29 +130,36 @@ def render(data, files, actor, title, latest):
     )
     story.append(line("Control findings and remediation", 14, True))
     for c in data["controls"]:
-        story.extend(
-            [
-                line(
-                    f"{c['id']}   {c['name']}   /   Gap {c['gap_score']}/100", 11, True
-                ),
-                line(
-                    f"{c['status'].replace('_', ' ').title()}   |   {c['owner'] or 'Unassigned'}   |   Due {c['due_date'] or '-'}   |   "
-                    f"{c['approved_evidence']} of {c['total_evidence']} "
-                    f"{'file' if c['total_evidence'] == 1 else 'files'} approved"
-                ),
-            ]
+        references = [
+            f"{f['name']} {c['reference_codes'][f['id']]}"
+            for f in data["frameworks"]
+            if f["id"] in c["reference_codes"]
+        ]
+        finding = [
+            line(f"{c['id']}   {c['name']}   /   Gap {c['gap_score']}/100", 11, True)
+        ]
+        if references:
+            finding.append(line("   |   ".join(references), 9))
+        finding.append(
+            line(
+                f"{c['status'].replace('_', ' ').title()}   |   {c['owner'] or 'Unassigned'}   |   Due {c['due_date'] or '-'}   |   "
+                f"{c['approved_evidence']} of {c['total_evidence']} "
+                f"{'file' if c['total_evidence'] == 1 else 'files'} approved"
+            )
         )
         if c["task_note"]:
-            story.append(line("Task: " + c["task_note"]))
+            finding.append(line("Task: " + c["task_note"]))
         if c["review_status"]:
-            story.append(
+            finding.append(
                 line(
                     f"Review: {c['review_status'].replace('_', ' ')} by {c['reviewer']} on {c['reviewed_at']:%Y-%m-%d}. {c['review_note']}"
                 )
             )
+        if not c["approved_evidence"] and c["evidence_example"]:
+            finding.append(line("Example evidence: " + c["evidence_example"], 9))
         for gap in c["gaps"]:
-            story.append(line(gap + " - " + ACTIONS[gap], 9))
-        story.append(Spacer(1, 7))
+            finding.append(line(gap + " - " + ACTIONS[gap], 9))
+        story.append(KeepTogether(finding + [Spacer(1, 7)]))
     story.append(line("Evidence register", 14, True))
     if files:
         table(
@@ -200,7 +215,8 @@ def report(user: User, db: DB, framework: str = "all"):
     latest = None
     if framework != "all" and data["scope"] == "organization":
         latest = db.execute(
-            """SELECT id,created_at,snapshot->'summary'->>'gapScore' AS score FROM assessments
+            """SELECT id,created_at,snapshot->'summary'->>'gapScore' AS score,
+                      snapshot->'summary'->>'total' AS total FROM assessments
              WHERE framework_id=%s ORDER BY id DESC LIMIT 1""",
             (framework,),
         ).fetchone()

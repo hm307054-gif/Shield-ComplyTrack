@@ -1,4 +1,6 @@
 import Task from "./Task.jsx";
+import ControlPager from "./ControlPager.jsx";
+import { controlPage, matchesControl } from "./controlLibrary.js";
 
 import { useEffect, useState } from "react";
 import { API_URL } from "./api.js";
@@ -125,6 +127,7 @@ function Controls({
   const [owners, setOwners] = useState([]);
 
   const [search, setSearch] = useState("");
+  const [pageNumber, setPageNumber] = useState(1);
 
 
   const [loading, setLoading] = useState(true);
@@ -267,12 +270,14 @@ function Controls({
     : 0;
 
   // Search controls.
-  const filteredControls = scopedControls.filter(
-    (control) =>
-      `${control.id} ${control.name} ${control.description || ""} ${control.owner || ""} ${control.task_note}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+  const filteredControls = scopedControls.filter(control => matchesControl(control, search));
+  const page = controlPage(filteredControls, pageNumber);
+
+  function selectFramework(id) {
+    setSelectedFramework(id);
+    setPageNumber(1);
+    setSearch("");
+  }
 
   const selectedFrameworkName =
     frameworks.find(
@@ -388,10 +393,7 @@ function Controls({
                     aria-pressed={
                       selectedFramework === framework.id
                     }
-                    onClick={() => {
-                      setSelectedFramework(framework.id);
-                      setSearch("");
-                    }}
+                    onClick={() => selectFramework(framework.id)}
                   >
                     <div
                       className={`framework-symbol ${color}`}
@@ -502,11 +504,7 @@ function Controls({
                   className="control-select"
                   aria-label="Filter by framework"
                   value={selectedFramework}
-                  onChange={(event) =>
-                    setSelectedFramework(
-                      event.target.value
-                    )
-                  }
+                  onChange={event => selectFramework(event.target.value)}
                 >
                   <option value="all">
                     All Frameworks
@@ -525,17 +523,19 @@ function Controls({
                 <input
                   type="search"
                   className="search-input"
-                  placeholder="Search controls..."
+                  placeholder="ID, reference or keyword"
                   aria-label="Search controls"
                   value={search}
-                  onChange={(event) =>
-                    setSearch(event.target.value)
-                  }
+                  onChange={event => {
+                    setSearch(event.target.value);
+                    setPageNumber(1);
+                  }}
                 />
 
               </div>
             </div>
 
+            <ControlPager page={page} onChange={setPageNumber} />
             <div className="table-scroll">
 
               <table>
@@ -551,7 +551,7 @@ function Controls({
 
                 <tbody>
 
-                  {filteredControls.map((control) => (
+                  {page.rows.map((control) => (
                     <tr key={control.id}>
 
                       <td className="control-id">
@@ -564,16 +564,19 @@ function Controls({
                         <span className="control-description">
                           {control.description}
                         </span>
+                        {control.evidence_example && <span className="control-description evidence-hint">
+                          <b>Example evidence</b> · {control.evidence_example}
+                        </span>}
                       </td>
 
                       <td className="mapping-cell">
 
-                        {control.frameworks.map((name) => (
+                        {control.frameworks.map((name, index) => (
                           <span
                             key={name}
                             className="framework-tag"
                           >
-                            {name}
+                            {name} {control.reference_codes[control.framework_ids[index]]}
                           </span>
                         ))}
 
@@ -659,7 +662,7 @@ function Controls({
             </div>
 
             <div className="table-footer">
-              Showing {filteredControls.length} of
+              Showing {page.rows.length} of
               {" "}{scopedControls.length} {scopedControls.length === 1 ? "control" : "controls"}
             </div>
 

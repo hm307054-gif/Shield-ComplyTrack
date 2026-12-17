@@ -46,13 +46,13 @@ function History({ token, framework, canAssess, refresh }) {
     {savedId && !busy && !error && <p role="status">Assessment #{savedId} saved.</p>}
     {entries?.length === 0 && <p className="wide">No saved assessments yet. The scores below reflect current records.</p>}
     {entries?.length > 0 && <div className="wide history">
-      <p role="status">Latest assessment <strong>#{entries[0].id}</strong> · {entries[0].manager} · {new Date(entries[0].created_at).toLocaleString()} · Gap score {entries[0].snapshot.summary.gapScore}/100</p>
+      <p role="status">Latest assessment <strong>#{entries[0].id}</strong> · {entries[0].manager} · {new Date(entries[0].created_at).toLocaleString()} · {entries[0].snapshot.summary.total} controls · Gap score {entries[0].snapshot.summary.gapScore}/100</p>
       <details>
         <summary>View saved findings ({entries.length})</summary>
         {entries.map(({ id, created_at, manager, snapshot }) => (
           <details className="record" key={id}>
-            <summary>#{id} · {new Date(created_at).toLocaleString()} · {manager} · {snapshot.summary.openGaps} open gaps · {snapshot.summary.gapScore}/100</summary>
-            {snapshot.findings.map(f => <p key={f.id}><b>{f.id} · {f.name} · {f.gap_score}/100</b> — {f.owner || "Unassigned"} · {f.gaps.join(", ") || "Ready"}</p>)}
+            <summary>#{id} · {new Date(created_at).toLocaleString()} · {manager} · {snapshot.summary.total} controls · {snapshot.summary.openGaps} open gaps · {snapshot.summary.gapScore}/100</summary>
+            {snapshot.findings.map(f => <p key={f.id}><b>{f.id} · {f.reference && f.reference + " · "}{f.name} · {f.gap_score}/100</b> — {f.owner || "Unassigned"} · {f.gaps.join(", ") || "Ready"}</p>)}
           </details>
         ))}
       </details>
